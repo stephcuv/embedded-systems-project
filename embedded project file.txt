@@ -1,3 +1,6 @@
 embedded project file:
 
+usb pinout --> https://www.st.com/resource/en/user_manual/um1907-discovery-kit-with-stm32f746ng-mcu-stmicroelectronics.pdf bij USB OTG FS 
+clk berekening usb --> https://www.st.com/resource/en/reference_manual/rm0385-stm32f75xxx-and-stm32f74xxx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf bij rcc van USB OTG FS
+
 
