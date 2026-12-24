@@ -1,0 +1,10 @@
+../Core/Src/usbd_hid_keyboard.c:270:16:USBD_HID_Init	24	static
+../Core/Src/usbd_hid_keyboard.c:317:16:USBD_HID_DeInit	16	static
+../Core/Src/usbd_hid_keyboard.c:348:16:USBD_HID_Setup	32	static
+../Core/Src/usbd_hid_keyboard.c:480:9:USBD_HID_KBD_SendReport	32	static
+../Core/Src/usbd_hid_keyboard.c:513:10:USBD_HID_KBD_GetPollingInterval	24	static
+../Core/Src/usbd_hid_keyboard.c:543:17:USBD_HID_GetFSCfgDesc	24	static
+../Core/Src/usbd_hid_keyboard.c:563:17:USBD_HID_GetHSCfgDesc	24	static
+../Core/Src/usbd_hid_keyboard.c:583:17:USBD_HID_GetOtherSpeedCfgDesc	24	static
+../Core/Src/usbd_hid_keyboard.c:604:16:USBD_HID_DataIn	16	static
+../Core/Src/usbd_hid_keyboard.c:621:17:USBD_HID_GetDeviceQualifierDesc	16	static
