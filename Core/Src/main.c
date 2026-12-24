@@ -241,7 +241,7 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
-HAL_StatusTypeDef safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written)
+HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written)
 {
 	  HAL_StatusTypeDef flashStatus = HAL_OK;
 	  uint32_t cAdress = FLASH_BASE_ADR + (*ofset * (3*FLASH_INPUT_SIZE));
@@ -269,7 +269,6 @@ HAL_StatusTypeDef safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector
   	  *ofset = 0;
   	  cAdress = FLASH_BASE_ADRESS;
     }
-
     //word = 4 bytes
     const uint32_t *words = (const uint32_t *)completeDataSet;
 
@@ -288,6 +287,25 @@ HAL_StatusTypeDef safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector
     HAL_FLASH_Lock();
     return flashStatus;
 }
+
+
+
+
+Data readUser(uint32_t index)
+{
+    Data cReadUser = {0};
+    uint32_t cAdress = FLASH_BASE_ADR + (index * sizeof(Data));
+
+    const Data *stored = (const Data *)cAdress;   // look at the flash as a Data
+
+    if ((uint8_t)stored->email[0] != 0xFF)        // 0xFF = leeg, geen data
+    {
+        cReadUser = *stored;                      // copy all 96 bytes to RAM
+    }
+
+    return cReadUser;
+}
+
 
 /* USER CODE END 4 */
 
