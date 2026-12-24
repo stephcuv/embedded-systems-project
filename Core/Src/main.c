@@ -244,7 +244,7 @@ static void MX_GPIO_Init(void)
 HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written)
 {
 	  HAL_StatusTypeDef flashStatus = HAL_OK;
-	  uint32_t cAdress = FLASH_BASE_ADR + (*ofset * (3*FLASH_INPUT_SIZE));
+	  uint32_t cAdress = FLASH_BASE_ADRESS + (*ofset * (3*FLASH_INPUT_SIZE));
 
 	  flashStatus = HAL_FLASH_Unlock();
 
@@ -294,7 +294,7 @@ HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, u
 Data readUser(uint32_t index)
 {
     Data cReadUser = {0};
-    uint32_t cAdress = FLASH_BASE_ADR + (index * sizeof(Data));
+    uint32_t cAdress = FLASH_BASE_ADRESS + (index * sizeof(Data));
 
     const Data *stored = (const Data *)cAdress;   // look at the flash as a Data
 
