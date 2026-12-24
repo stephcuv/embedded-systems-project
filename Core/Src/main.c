@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "usbd_hid_keyboard.h"
+#include "keyboard_lut.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -108,7 +109,8 @@ int main(void)
 
     if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
     {
-      report[2] = 0x14;                                      // "a" on AZERTY
+      report[0] = LUT['A'].modifier;
+      report[2] = LUT['A'].keycode;                                      // "a" on AZERTY
       USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);
       HAL_Delay(20);
 
