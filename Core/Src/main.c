@@ -24,15 +24,30 @@
 /* USER CODE BEGIN Includes */
 #include "usbd_hid_keyboard.h"
 #include "keyboard_lut.h"
+#include <string.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 
+
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+
+#define FLASH_BASE_ADRESS 0x080C0000
+#define FLASH_INPUT_SIZE 32U
+#define FLASH_SECTOR_ID   FLASH_SECTOR_7
+#define FLASH_VOLTAGE_RNG FLASH_VOLTAGE_RANGE_3
+
+//hier geplaatst ipv PTD doordat gebruik maakt van FLASH_INPUT_SIZE
+typedef struct {
+	  char email[FLASH_INPUT_SIZE];
+	  char username[FLASH_INPUT_SIZE];
+	  char password[FLASH_INPUT_SIZE];
+
+}Data;
 
 /* USER CODE END PD */
 
@@ -52,7 +67,7 @@ extern USBD_HandleTypeDef hUsbDeviceFS;
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 /* USER CODE BEGIN PFP */
-
+HAL_StatusTypeDef safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -94,7 +109,7 @@ int main(void)
   //runned maar 1 keer (void setup)
   uint8_t report[8] = {0};
   GPIO_PinState previous = GPIO_PIN_RESET;
-
+//zie embedded project file.txt+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -104,8 +119,12 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    GPIO_PinState now = HAL_GPIO_ReadPin(usr_button_GPIO_Port, usr_button_Pin);
+
+
+
+	GPIO_PinState now = HAL_GPIO_ReadPin(usr_button_GPIO_Port, usr_button_Pin);
     HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, now);
+    Data currentData;
 
     if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
     {
@@ -121,6 +140,7 @@ int main(void)
     previous = now;
     HAL_Delay(20);
   }
+
   /* USER CODE END 3 */
 }
 
@@ -220,6 +240,54 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+
+HAL_StatusTypeDef safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written)
+{
+	  HAL_StatusTypeDef flashStatus = HAL_OK;
+	  uint32_t cAdress = FLASH_BASE_ADR + (*ofset * (3*FLASH_INPUT_SIZE));
+
+	  flashStatus = HAL_FLASH_Unlock();
+
+    if(!sector_written)
+    {
+  	  FLASH_EraseInitTypeDef eraseInit = {0};
+  	  uint32_t sectorError = 0;
+
+  	  eraseInit.TypeErase    = FLASH_TYPEERASE_SECTORS;
+  	  eraseInit.Sector       = FLASH_SECTOR_ID;
+  	  eraseInit.NbSectors    = 1;
+  	  eraseInit.VoltageRange = FLASH_VOLTAGE_RNG;
+
+  	  flashStatus = HAL_FLASHEx_Erase(&eraseInit,&sectorError);
+
+  	  if(flashStatus != HAL_OK)
+  	  {
+  		  HAL_FLASH_Lock();
+  		  return flashStatus;
+  	  }
+
+  	  *ofset = 0;
+  	  cAdress = FLASH_BASE_ADRESS;
+    }
+
+    //word = 4 bytes
+    const uint32_t *words = (const uint32_t *)completeDataSet;
+
+    for (uint32_t i = 0; i < sizeof(Data) / 4; i++)      // 96 / 4 = 24 words
+    {
+        flashStatus = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, //vaste waarde van een word
+                                        cAdress + (i * 4),   // 1 word verder (4bytes)
+                                        words[i]);           // val van words i
+        if (flashStatus != HAL_OK)
+        {
+            break;
+        }
+    }
+    if(flashStatus == HAL_OK) (*ofset)++;
+
+    HAL_FLASH_Lock();
+    return flashStatus;
+}
 
 /* USER CODE END 4 */
 
