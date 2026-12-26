@@ -5,6 +5,7 @@
 
 # Add inputs and outputs from these tool invocations to the build variables 
 C_SRCS += \
+../Core/Src/UI.c \
 ../Core/Src/keyboard_lut.c \
 ../Core/Src/main.c \
 ../Core/Src/stm32f7xx_hal_msp.c \
@@ -15,6 +16,7 @@ C_SRCS += \
 ../Core/Src/usbd_hid_keyboard.c 
 
 OBJS += \
+./Core/Src/UI.o \
 ./Core/Src/keyboard_lut.o \
 ./Core/Src/main.o \
 ./Core/Src/stm32f7xx_hal_msp.o \
@@ -25,6 +27,7 @@ OBJS += \
 ./Core/Src/usbd_hid_keyboard.o 
 
 C_DEPS += \
+./Core/Src/UI.d \
 ./Core/Src/keyboard_lut.d \
 ./Core/Src/main.d \
 ./Core/Src/stm32f7xx_hal_msp.d \
@@ -42,7 +45,7 @@ Core/Src/%.o Core/Src/%.su Core/Src/%.cyclo: ../Core/Src/%.c Core/Src/subdir.mk
 clean: clean-Core-2f-Src
 
 clean-Core-2f-Src:
-	-$(RM) ./Core/Src/keyboard_lut.cyclo ./Core/Src/keyboard_lut.d ./Core/Src/keyboard_lut.o ./Core/Src/keyboard_lut.su ./Core/Src/main.cyclo ./Core/Src/main.d ./Core/Src/main.o ./Core/Src/main.su ./Core/Src/stm32f7xx_hal_msp.cyclo ./Core/Src/stm32f7xx_hal_msp.d ./Core/Src/stm32f7xx_hal_msp.o ./Core/Src/stm32f7xx_hal_msp.su ./Core/Src/stm32f7xx_it.cyclo ./Core/Src/stm32f7xx_it.d ./Core/Src/stm32f7xx_it.o ./Core/Src/stm32f7xx_it.su ./Core/Src/syscalls.cyclo ./Core/Src/syscalls.d ./Core/Src/syscalls.o ./Core/Src/syscalls.su ./Core/Src/sysmem.cyclo ./Core/Src/sysmem.d ./Core/Src/sysmem.o ./Core/Src/sysmem.su ./Core/Src/system_stm32f7xx.cyclo ./Core/Src/system_stm32f7xx.d ./Core/Src/system_stm32f7xx.o ./Core/Src/system_stm32f7xx.su ./Core/Src/usbd_hid_keyboard.cyclo ./Core/Src/usbd_hid_keyboard.d ./Core/Src/usbd_hid_keyboard.o ./Core/Src/usbd_hid_keyboard.su
+	-$(RM) ./Core/Src/UI.cyclo ./Core/Src/UI.d ./Core/Src/UI.o ./Core/Src/UI.su ./Core/Src/keyboard_lut.cyclo ./Core/Src/keyboard_lut.d ./Core/Src/keyboard_lut.o ./Core/Src/keyboard_lut.su ./Core/Src/main.cyclo ./Core/Src/main.d ./Core/Src/main.o ./Core/Src/main.su ./Core/Src/stm32f7xx_hal_msp.cyclo ./Core/Src/stm32f7xx_hal_msp.d ./Core/Src/stm32f7xx_hal_msp.o ./Core/Src/stm32f7xx_hal_msp.su ./Core/Src/stm32f7xx_it.cyclo ./Core/Src/stm32f7xx_it.d ./Core/Src/stm32f7xx_it.o ./Core/Src/stm32f7xx_it.su ./Core/Src/syscalls.cyclo ./Core/Src/syscalls.d ./Core/Src/syscalls.o ./Core/Src/syscalls.su ./Core/Src/sysmem.cyclo ./Core/Src/sysmem.d ./Core/Src/sysmem.o ./Core/Src/sysmem.su ./Core/Src/system_stm32f7xx.cyclo ./Core/Src/system_stm32f7xx.d ./Core/Src/system_stm32f7xx.o ./Core/Src/system_stm32f7xx.su ./Core/Src/usbd_hid_keyboard.cyclo ./Core/Src/usbd_hid_keyboard.d ./Core/Src/usbd_hid_keyboard.o ./Core/Src/usbd_hid_keyboard.su
 
 .PHONY: clean-Core-2f-Src
 
