@@ -1,0 +1,4 @@
+../Core/Src/UI.c:9:6:lcdInitialize	1
+../Core/Src/UI.c:34:6:drawLayer0	1
+../Core/Src/UI.c:41:6:drawLayer1	1
+../Core/Src/UI.c:52:6:drawButton	1

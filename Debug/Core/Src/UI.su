@@ -1,0 +1,4 @@
+../Core/Src/UI.c:9:6:lcdInitialize	8	static
+../Core/Src/UI.c:34:6:drawLayer0	8	static
+../Core/Src/UI.c:41:6:drawLayer1	8	static
+../Core/Src/UI.c:52:6:drawButton	32	static
