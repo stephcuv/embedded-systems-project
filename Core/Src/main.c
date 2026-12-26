@@ -67,7 +67,11 @@ extern USBD_HandleTypeDef hUsbDeviceFS;
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 /* USER CODE BEGIN PFP */
-HAL_StatusTypeDef safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written);
+HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written);
+Data readFlash_searchUser(uint32_t index);
+uint32_t accAmount(void);
+
+
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -109,7 +113,10 @@ int main(void)
   //runned maar 1 keer (void setup)
   uint8_t report[8] = {0};
   GPIO_PinState previous = GPIO_PIN_RESET;
-//zie embedded project file.txt+
+//zie embedded project file.txt
+
+uint32_t accCount =  accAmount();
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -128,15 +135,61 @@ int main(void)
 
     if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
     {
-      report[0] = LUT['A'].modifier;
-      report[2] = LUT['A'].keycode;                                      // "a" on AZERTY
-      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);
-      HAL_Delay(20);
+      Data test = { "test@mail.com", "user", "pass123" };
+      writeToFlash_safeUser(&test, &accCount, accCount > 0);
 
+
+      report[0] = LUT[accCount].modifier;
+      report[2] = LUT[accCount].keycode;
+
+
+      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
+      HAL_Delay(20);
+      report[0] = 0;
       report[2] = 0;
-      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);
+      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
+
+      for(uint32_t i = 0; i < accCount; i++)
+      {
+    	  Data tempAcc = readFlash_searchUser(i);
+    	  for(uint32_t y = 0; y < 32; y++)
+    	  {
+    	      report[0] = LUT[tempAcc.email[y]].modifier;
+    	      report[2] = LUT[tempAcc.email[y]].keycode;
+
+
+    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
+    	      HAL_Delay(20);
+    	      report[0] = 0;
+    	      report[2] = 0;
+    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
+    	  }
+    	  for(uint32_t y = 0; y < 32; y++)
+    	  {
+    	      report[0] = LUT[tempAcc.username[y]].modifier;
+    	      report[2] = LUT[tempAcc.username[y]].keycode;
+
+    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
+    	      HAL_Delay(20);
+    	      report[0] = 0;
+    	      report[2] = 0;
+    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
+    	  }
+    	  for(uint32_t y = 0; y < 32; y++)
+    	  {
+    	      report[0] = LUT[tempAcc.password[y]].modifier;
+    	      report[2] = LUT[tempAcc.password[y]].keycode;
+
+    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
+    	      HAL_Delay(20);
+    	      report[0] = 0;
+    	      report[2] = 0;
+    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
+    	  }
+      }
     }
 
+    accCount = accAmount();
     previous = now;
     HAL_Delay(20);
   }
@@ -291,7 +344,7 @@ HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, u
 
 
 
-Data readUser(uint32_t index)
+Data readFlash_searchUser(uint32_t index)
 {
     Data cReadUser = {0};
     uint32_t cAdress = FLASH_BASE_ADRESS + (index * sizeof(Data));
@@ -306,6 +359,18 @@ Data readUser(uint32_t index)
     return cReadUser;
 }
 
+
+
+uint32_t accAmount(void)
+{
+	  //tellen hoeveel accounts er in mem zitten
+	  uint32_t count = 0;
+	  while (count < 2730 && readFlash_searchUser(count).email[0] != '\0')   // 2730 fit in 256K
+	  {
+	      count++;
+	  }
+	  return count;
+}
 
 /* USER CODE END 4 */
 
