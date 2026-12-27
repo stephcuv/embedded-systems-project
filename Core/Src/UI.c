@@ -22,7 +22,8 @@ void lcdInitialize(void)
 	  BSP_LCD_Clear(LCD_COLOR_WHITE);
 	  drawLayer1();
 
-
+	  BSP_LCD_SetLayerVisible(1, ENABLE);
+	  BSP_LCD_SetLayerVisible(1, DISABLE);
 }
 
 
@@ -39,18 +40,30 @@ void drawLayer0(void)
 	  drawButton(0, 66, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "username");
 	  drawButton(0, 99, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "password");
 
-	  drawEmptyButton(BTN_W, 33, SCREEN_W - BTN_W, LCD_COLOR_BLACK, "");
-	  drawEmptyButton(BTN_W, 66, SCREEN_W - BTN_W, LCD_COLOR_BLACK, "");
-	  drawEmptyButton(BTN_W, 99, SCREEN_W - BTN_W, LCD_COLOR_BLACK, "");
+	  drawEmptyButton(BTN_W, 33, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, "");
+	  drawEmptyButton(BTN_W, 66, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, "");
+	  drawEmptyButton(BTN_W, 99, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, "");
 
 	  drawKeyboard();
 }
 void drawLayer1(void)
 {
+    // header
+    drawButton(0,   0, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
+    drawButton(0,   0, BTN_W,    BTN_H, LCD_COLOR_LIGHTBLUE, "passwords");
+    drawButton(364, 0, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "new");
 
+    for (int i = 0; i < 6; i++)
+    {
+        drawEmptyButton(0, 34 + i * 34, SCREEN_W, 33, LCD_COLOR_BLACK, "");
+    }
+
+    // bottom bar
+    drawButton(0,   240, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
+    drawButton(0,   240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "prev");
+    drawButton(182, 240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "reset");
+    drawButton(364, 240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "next");
 }
-
-
 
 void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t backgroundColor, char *label)
 {
@@ -68,19 +81,20 @@ void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint
 }
 
 
-void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint32_t borderColor, char *label)
+void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t borderColor, char *label)
 {
     // outline only
     BSP_LCD_SetTextColor(borderColor);
-    BSP_LCD_DrawRect(x, y, buttonW - 1, BTN_H - 1);
+    BSP_LCD_DrawRect(x, y, buttonW - 1, buttonH - 1);
 
     // typed text, left aligned
-    uint32_t textY = y + (BTN_H - Font16.Height) / 2;
+    uint32_t textX = x + (buttonW - strlen(label) * Font16.Width) / 2;
+    uint32_t textY = y + (buttonH - Font16.Height) / 2;
 
     BSP_LCD_SetFont(&Font16);
     BSP_LCD_SetBackColor(LCD_COLOR_WHITE);
     BSP_LCD_SetTextColor(LCD_COLOR_BLACK);
-    BSP_LCD_DisplayStringAt(x + 6, textY, (uint8_t *)label, LEFT_MODE);
+    BSP_LCD_DisplayStringAt(textX + 6, textY, (uint8_t *)label, LEFT_MODE);
 }
 
 

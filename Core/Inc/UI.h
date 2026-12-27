@@ -25,7 +25,7 @@ void lcdInitialize(void);
 static void drawLayer0(void);
 static void drawLayer1(void);
 void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t backgroundColor, char *label);
-void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint32_t borderColor, char *label);
+void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t borderColor, char *label);
 void drawKeyboard(void);
 
 

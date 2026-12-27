@@ -1,6 +1,6 @@
 ../Core/Src/UI.c:4:6:lcdInitialize	8	static
-../Core/Src/UI.c:29:6:drawLayer0	8	static
-../Core/Src/UI.c:36:6:drawLayer1	16	static
-../Core/Src/UI.c:59:6:drawButton	32	static
-../Core/Src/UI.c:75:6:drawEmptyButton	32	static
-../Core/Src/UI.c:92:6:drawKeyboard	56	static
+../Core/Src/UI.c:30:6:drawLayer0	16	static
+../Core/Src/UI.c:49:6:drawLayer1	24	static
+../Core/Src/UI.c:68:6:drawButton	32	static
+../Core/Src/UI.c:84:6:drawEmptyButton	32	static
+../Core/Src/UI.c:102:6:drawKeyboard	56	static
