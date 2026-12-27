@@ -1,4 +1,27 @@
 #include "UI.h"
+
+uint8_t wasTouched = 0;
+Screen screen = PASSWORD_LIST_SCREEN;
+
+uint8_t activeField = 0; /* website = 0
+							username = 1
+							password = 2
+*/
+
+char newUserFields[3][FIELD_SIZE];
+static const char *keys[3][5] = {
+    { "1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'.@-", "\1\2 ,;:!?\b\t" },
+    { "1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN'.@-", "\1\2 ,;:!?\b\t" },
+    { "1234567890", "!\"#$%&'()*", "+,-./:;<=>", "?@[\\]^_{|}", "\1\2 `~,.?\b\t" }
+};
+static uint8_t kbPage = 0; /*houd bij welke van de 3 keyboard screens er zichtbaar zijn
+							0: lowercase
+							1: uppercase
+							2: symbols
+							*/
+
+
+
 void lcdInitialize(void)
 {
 	//layer 0 = nieuw passwoord toevoegen
@@ -28,7 +51,18 @@ void lcdInitialize(void)
 }
 
 
+void resetNewUserScreen(void)
+{
+    BSP_LCD_SelectLayer(0);
+    BSP_LCD_Clear(LCD_COLOR_WHITE);
 
+    memset(newUserFields, 0, sizeof(newUserFields));   // maakt strings leeg
+    activeField = 0;
+    kbPage = 0;
+
+
+    drawLayer0();
+}
 
 
 uint8_t insideCheck(uint16_t tx, uint16_t ty, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
@@ -44,8 +78,7 @@ uint8_t insideCheck(uint16_t tx, uint16_t ty, uint16_t x, uint16_t y, uint16_t w
     return insideHorizontal && insideVertical;
 }
 
-uint8_t wasTouched = 0;
-Screen screen = PASSWORD_LIST_SCREEN;
+
 
 
 void uiTouchCheck(void)
@@ -60,22 +93,62 @@ void uiTouchCheck(void)
         uint16_t tx = ts.touchX[0];
         uint16_t ty = ts.touchY[0];
 
-        if (screen == PASSWORD_LIST_SCREEN && insideCheck(tx, ty, 364, 0, BTN_W, BTN_H))//new button rechts bovenaan
+        if(screen == PASSWORD_LIST_SCREEN)
         {
-            screen = NEW_USER_SCREEN;
-            BSP_LCD_SetLayerVisible(1, DISABLE);
+        	if(insideCheck(tx, ty, SCREEN_END_BTN, 0, BTN_W, BTN_H))//new button
+        	{
+                screen = NEW_USER_SCREEN;
+                BSP_LCD_SetLayerVisible(1, DISABLE);
+        	}
+    		else if(insideCheck(tx, ty, SCREEN_END_BTN, SCREEN_FOOTER, BTN_W, BTN_H)) //next button
+    		{
+
+    		}
+        	else if(insideCheck(tx, ty, 0, SCREEN_FOOTER, BTN_W, BTN_H)) //prev button
+        	{
+
+        	}
         }
-        else if (screen == NEW_USER_SCREEN && insideCheck(tx, ty, 0, 0, BTN_W, BTN_H)) //cancel button links bovenaan
+
+
+
+
+
+    else if (screen == NEW_USER_SCREEN)
         {
-            screen = PASSWORD_LIST_SCREEN;
-            BSP_LCD_SetLayerVisible(1, ENABLE);
-        }
-        else if (screen == NEW_USER_SCREEN && insideCheck(tx, ty, 0, 0, 364, BTN_H)) //confirm button rechts bovenaan
-        {
-        	//fieldcheck
-        	//write to mem
-            screen = PASSWORD_LIST_SCREEN;
-            BSP_LCD_SetLayerVisible(1, ENABLE);
+        	if(insideCheck(tx, ty, 0, 0, BTN_W, BTN_H)) //cancel button
+        	{
+    			resetNewUserScreen();
+                screen = PASSWORD_LIST_SCREEN;
+                BSP_LCD_SetLayerVisible(1, ENABLE);
+        	}
+        	else if (insideCheck(tx, ty, SCREEN_END_BTN, 0, BTN_W, BTN_H))//confirm button
+        	{
+        		if(fieldCheck())
+        		{
+                	//write to mem
+        			resetNewUserScreen();
+        			screen = PASSWORD_LIST_SCREEN;
+        			BSP_LCD_SetLayerVisible(1, ENABLE);
+        		}
+        	}
+
+        	else if (insideCheck(tx, ty, BTN_W, 33, SCREEN_W - BTN_W, BTN_H))  // website invul veld
+        	{
+        	    activeField = 0;
+        	}
+        	else if (insideCheck(tx, ty, BTN_W, 66, SCREEN_W - BTN_W, BTN_H))  // username invul veld
+        	{
+        	    activeField = 1;
+        	}
+        	else if (insideCheck(tx, ty, BTN_W, 99, SCREEN_W - BTN_W, BTN_H))  // password invul veld
+        	{
+        	    activeField = 2;
+        	}
+        	else if (ty >= KB_Y)
+        	{
+        	    handleKey(getKey(tx, ty));
+        	}
         }
     }
     wasTouched = touched;
@@ -86,18 +159,78 @@ void uiTouchCheck(void)
 
 
 
+uint8_t fieldCheck(void)
+{
+	for(uint8_t i = 0; i < 3; i++)
+	{
+		if(strlen(newUserFields[i]) == 0) return 0;
+	}
+	return 1;
+}
+
+
+char getKey(uint16_t tx, uint16_t ty)
+{
+    return keys[kbPage]//welk keyboard
+				[(ty - KB_Y) / KEY_H] //row
+				 [tx / KEY_W]; //column
+}
+
+
+void handleKey(char key)
+{
+    BSP_LCD_SelectLayer(0);              // the keyboard screen
+
+    /*speciale keys
+     * \1 switch tussen upper en lowercase
+     * \2 switch tussen lowercase en symbols
+     * \t next gaat naar volgende tekstveld (wrapt rond)
+     * */
+    if (key == '\1') { kbPage = (kbPage == 1) ? 0 : 1; drawKeyboard(); return; }
+    if (key == '\2') { kbPage = (kbPage == 2) ? 0 : 2; drawKeyboard(); return; }
+    if (key == '\t')        { activeField = (activeField + 1) % 3;    return; }
+
+    char *text = newUserFields[activeField];
+    size_t len = strlen(text);
+
+    if (key == '\b') //backslash
+    {
+        if (len > 0) text[len - 1] = '\0'; //laatste char verwijderen
+    }
+    else if (len < FIELD_SIZE - 1)
+    {
+        text[len] = key;
+        text[len + 1] = '\0';
+    }
+
+
+    // redraw the field
+    uint16_t y = 33 + activeField * 33; //y - waarde bepalen van field
+    BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
+    BSP_LCD_FillRect(BTN_W, y, SCREEN_W - BTN_W, BTN_H);
+    drawEmptyButton(BTN_W, y, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, text);
+}
 
 
 
+
+
+
+
+
+/**********************************************************************************
+ * DRAWING FUNCTIONS
+ **********************************************************************************/
 
 void drawLayer0(void)
 {
+
 	  BSP_LCD_SetBackColor(LCD_COLOR_WHITE);
 	  BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
 
 	  drawButton(0,0,SCREEN_W,BTN_H,LCD_COLOR_LIGHTBLUE , " ");
 	  drawButton(0,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE , "cancel");
-	  drawButton(364,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE,"confirm");
+	  drawButton(SCREEN_END_BTN,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE,"confirm");
 
 
 	  drawButton(0, 33, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "website");
@@ -115,7 +248,7 @@ void drawLayer1(void)
     // header
     drawButton(0,   0, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
     drawButton(0,   0, BTN_W,    BTN_H, LCD_COLOR_LIGHTBLUE, "passwords");
-    drawButton(364, 0, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "new");
+    drawButton(SCREEN_END_BTN, 0, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "new");
 
     for (int i = 0; i < 6; i++)
     {
@@ -123,19 +256,11 @@ void drawLayer1(void)
     }
 
     // bottom bar
-    drawButton(0,   240, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
-    drawButton(0,   240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "prev");
-    drawButton(182, 240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "reset");
-    drawButton(364, 240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "next");
+    drawButton(0,   SCREEN_FOOTER, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
+    drawButton(0,   SCREEN_FOOTER, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "prev");
+    drawButton(182, SCREEN_FOOTER, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "reset");
+    drawButton(SCREEN_END_BTN, SCREEN_FOOTER, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "next");
 }
-
-
-
-
-
-
-
-
 
 void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t backgroundColor, char *label)
 {
@@ -160,41 +285,31 @@ void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH,
     BSP_LCD_DrawRect(x, y, buttonW - 1, buttonH - 1);
 
     // typed text, left aligned
-    uint32_t textX = x + (buttonW - strlen(label) * Font16.Width) / 2;
     uint32_t textY = y + (buttonH - Font16.Height) / 2;
 
     BSP_LCD_SetFont(&Font16);
     BSP_LCD_SetBackColor(LCD_COLOR_WHITE);
     BSP_LCD_SetTextColor(LCD_COLOR_BLACK);
-    BSP_LCD_DisplayStringAt(textX + 6, textY, (uint8_t *)label, LEFT_MODE);
+    BSP_LCD_DisplayStringAt(x + 6, textY, (uint8_t *)label, LEFT_MODE);
 }
 
 
 
 void drawKeyboard(void)
 {
-    const char *rows[4] = { "1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'" };
+    for (int r = 0; r < 5; r++) {
+        for (int c = 0; c < 10; c++) {
+            char key = keys[kbPage][r][c];
+            char one[2] = { key, '\0' };
+            char *label = one;
 
-    for (int r = 0; r < 4; r++)
-    {// row 4 starts after Shift
-        uint16_t startX = (r == 3) ? 72 : 0;
-        for (int i = 0; rows[r][i] != '\0'; i++)
-        {
-            char label[2] = { rows[r][i], '\0' };
-            drawButton(startX + i * KEY_W, KB_Y + r * KEY_H, KEY_W - 1, KEY_H - 1, KEY_COLOR, label);
+            if (key == '\1') label = "Aa";
+            if (key == '\2') label = "#+=";
+            if (key == ' ')  label = "spc";
+            if (key == '\b') label = "Del";
+            if (key == '\t') label = "Next";
+
+            drawButton(c * KEY_W, KB_Y + r * KEY_H, KEY_W - 1, KEY_H - 1, KEY_COLOR, label);
         }
     }
-
-    uint16_t y = KB_Y + 3 * KEY_H;
-    drawButton(0,   y, 71, KEY_H - 1, KEY_COLOR, "Shift");
-    drawButton(408, y, 71, KEY_H - 1, KEY_COLOR, "Del");
-
-    y += KEY_H;
-    drawButton(0,   y, 95,  KEY_H - 1, KEY_COLOR, "#+=");
-    drawButton(96,  y, 47,  KEY_H - 1, KEY_COLOR, "@");
-    drawButton(144, y, 191, KEY_H - 1, KEY_COLOR, "space");
-    drawButton(336, y, 47,  KEY_H - 1, KEY_COLOR, ".");
-    drawButton(384, y, 95,  KEY_H - 1, KEY_COLOR, "Next");
 }
-
-
