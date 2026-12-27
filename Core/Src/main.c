@@ -149,6 +149,7 @@ lcdInitialize();
 
     /* USER CODE BEGIN 3 */
 
+	  uiTouchCheck();
 
 
 	GPIO_PinState now = HAL_GPIO_ReadPin(usr_button_GPIO_Port, usr_button_Pin);

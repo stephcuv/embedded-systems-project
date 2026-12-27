@@ -39,7 +39,10 @@ Core/Src/UI.o: ../Core/Src/UI.c ../Core/Inc/UI.h \
  ../Drivers/STM32F7xx_HAL_Driver/Inc/stm32f7xx_ll_usb.h \
  ../Drivers/STM32F7xx_HAL_Driver/Inc/stm32f7xx_hal_pcd_ex.h \
  /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/stm32746g_discovery.h \
- /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../../../Utilities/Fonts/fonts.h
+ /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../../../Utilities/Fonts/fonts.h \
+ /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/stm32746g_discovery_ts.h \
+ /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../Components/ft5336/ft5336.h \
+ /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../Components/ft5336/../Common/ts.h
 ../Core/Inc/UI.h:
 /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/stm32746g_discovery_lcd.h:
 /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../Components/rk043fn48h/rk043fn48h.h:
@@ -82,3 +85,6 @@ Core/Src/UI.o: ../Core/Src/UI.c ../Core/Inc/UI.h \
 ../Drivers/STM32F7xx_HAL_Driver/Inc/stm32f7xx_hal_pcd_ex.h:
 /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/stm32746g_discovery.h:
 /home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../../../Utilities/Fonts/fonts.h:
+/home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/stm32746g_discovery_ts.h:
+/home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../Components/ft5336/ft5336.h:
+/home/stephcuv/STM32CubeIDE/workspace_1.19.0/embedded-systems-project/Drivers/BSP/STM32746G-Discovery/../Components/ft5336/../Common/ts.h:

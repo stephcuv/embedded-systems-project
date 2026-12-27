@@ -1,13 +1,12 @@
 #include "UI.h"
-
-
 void lcdInitialize(void)
 {
-
 	//layer 0 = nieuw passwoord toevoegen
 	// layer 1 = lijst bestaande passwoorden
 
+
 	  BSP_LCD_Init();
+
 	  BSP_LCD_LayerDefaultInit(1, LCD_FB_START_ADDRESS);
 	  BSP_LCD_LayerDefaultInit(0, LCD_FB_START_ADDRESS+(480*272*4));
 	  /* Enable the LCD */
@@ -22,9 +21,73 @@ void lcdInitialize(void)
 	  BSP_LCD_Clear(LCD_COLOR_WHITE);
 	  drawLayer1();
 
-	  BSP_LCD_SetLayerVisible(1, ENABLE);
 	  BSP_LCD_SetLayerVisible(1, DISABLE);
+	  BSP_LCD_SetLayerVisible(1, ENABLE);
+
+	  BSP_TS_Init(480, 272);
 }
+
+
+
+
+
+uint8_t insideCheck(uint16_t tx, uint16_t ty, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    uint16_t left   = x;
+    uint16_t right  = x + w;
+    uint16_t top    = y;
+    uint16_t bottom = y + h;
+
+    uint8_t insideHorizontal = (tx >= left) && (tx < right);
+    uint8_t insideVertical   = (ty >= top)  && (ty < bottom);
+
+    return insideHorizontal && insideVertical;
+}
+
+uint8_t wasTouched = 0;
+Screen screen = PASSWORD_LIST_SCREEN;
+
+
+void uiTouchCheck(void)
+{
+    TS_StateTypeDef ts;
+    BSP_TS_GetState(&ts);
+
+    uint8_t touched = ts.touchDetected > 0;
+    if(touched && !wasTouched)
+    {
+    	//coordinaten van touch op scherm
+        uint16_t tx = ts.touchX[0];
+        uint16_t ty = ts.touchY[0];
+
+        if (screen == PASSWORD_LIST_SCREEN && insideCheck(tx, ty, 364, 0, BTN_W, BTN_H))//new button rechts bovenaan
+        {
+            screen = NEW_USER_SCREEN;
+            BSP_LCD_SetLayerVisible(1, DISABLE);
+        }
+        else if (screen == NEW_USER_SCREEN && insideCheck(tx, ty, 0, 0, BTN_W, BTN_H)) //cancel button links bovenaan
+        {
+            screen = PASSWORD_LIST_SCREEN;
+            BSP_LCD_SetLayerVisible(1, ENABLE);
+        }
+        else if (screen == NEW_USER_SCREEN && insideCheck(tx, ty, 0, 0, 364, BTN_H)) //confirm button rechts bovenaan
+        {
+        	//fieldcheck
+        	//write to mem
+            screen = PASSWORD_LIST_SCREEN;
+            BSP_LCD_SetLayerVisible(1, ENABLE);
+        }
+    }
+    wasTouched = touched;
+}
+
+
+
+
+
+
+
+
 
 
 void drawLayer0(void)
@@ -33,8 +96,9 @@ void drawLayer0(void)
 	  BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
 
 	  drawButton(0,0,SCREEN_W,BTN_H,LCD_COLOR_LIGHTBLUE , " ");
-	  drawButton(360,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE,"confirm");
 	  drawButton(0,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE , "cancel");
+	  drawButton(364,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE,"confirm");
+
 
 	  drawButton(0, 33, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "website");
 	  drawButton(0, 66, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "username");
@@ -64,6 +128,14 @@ void drawLayer1(void)
     drawButton(182, 240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "reset");
     drawButton(364, 240, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "next");
 }
+
+
+
+
+
+
+
+
 
 void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t backgroundColor, char *label)
 {

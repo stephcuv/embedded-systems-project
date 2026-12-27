@@ -1,6 +1,8 @@
-../Core/Src/UI.c:4:6:lcdInitialize	1
-../Core/Src/UI.c:30:6:drawLayer0	1
-../Core/Src/UI.c:49:6:drawLayer1	2
-../Core/Src/UI.c:68:6:drawButton	2
-../Core/Src/UI.c:84:6:drawEmptyButton	2
-../Core/Src/UI.c:102:6:drawKeyboard	4
+../Core/Src/UI.c:2:6:lcdInitialize	1
+../Core/Src/UI.c:34:9:insideCheck	7
+../Core/Src/UI.c:51:6:uiTouchCheck	9
+../Core/Src/UI.c:93:6:drawLayer0	1
+../Core/Src/UI.c:113:6:drawLayer1	2
+../Core/Src/UI.c:140:6:drawButton	2
+../Core/Src/UI.c:156:6:drawEmptyButton	2
+../Core/Src/UI.c:174:6:drawKeyboard	4
