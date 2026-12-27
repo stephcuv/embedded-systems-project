@@ -1,11 +1,6 @@
 #include "UI.h"
 
 
-static const button stdBtn = { 360, 4, 116, 32, "+ New" }; //new, cancel save, text
-static const button stdKeyboardBtn = { 360, 4, 116, 32, "+ New" };
-
-
-
 void lcdInitialize(void)
 {
 
@@ -20,11 +15,11 @@ void lcdInitialize(void)
 	  /* Select the LCD Background Layer  */
 	  BSP_LCD_SelectLayer(0);
 	  /* Clear the Background Layer */
-	  BSP_LCD_Clear(LCD_COLOR_LIGHTBLUE);
+	  BSP_LCD_Clear(LCD_COLOR_WHITE);
 	  drawLayer0();
 	  BSP_LCD_SelectLayer(1);
 	  /* Clear the foreground Layer */
-	  BSP_LCD_Clear(LCD_COLOR_LIGHTBLUE);
+	  BSP_LCD_Clear(LCD_COLOR_WHITE);
 	  drawLayer1();
 
 
@@ -33,36 +28,87 @@ void lcdInitialize(void)
 
 void drawLayer0(void)
 {
-	  BSP_LCD_SetBackColor(LCD_COLOR_LIGHTBLUE);
+	  BSP_LCD_SetBackColor(LCD_COLOR_WHITE);
 	  BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
 
+	  drawButton(0,0,SCREEN_W,BTN_H,LCD_COLOR_LIGHTBLUE , " ");
+	  drawButton(360,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE,"confirm");
+	  drawButton(0,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE , "cancel");
 
+	  drawButton(0, 33, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "website");
+	  drawButton(0, 66, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "username");
+	  drawButton(0, 99, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "password");
+
+	  drawEmptyButton(BTN_W, 33, SCREEN_W - BTN_W, LCD_COLOR_BLACK, "");
+	  drawEmptyButton(BTN_W, 66, SCREEN_W - BTN_W, LCD_COLOR_BLACK, "");
+	  drawEmptyButton(BTN_W, 99, SCREEN_W - BTN_W, LCD_COLOR_BLACK, "");
+
+	  drawKeyboard();
 }
 void drawLayer1(void)
 {
-	  BSP_LCD_SetBackColor(LCD_COLOR_LIGHTBLUE);
-	  BSP_LCD_SetTextColor(LCD_COLOR_DARKBLUE);
 
-
-	  drawButton(&stdBtn);
 }
 
 
 
-void drawButton(const button *b)
+void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t backgroundColor, char *label)
 {
-    BSP_LCD_SetTextColor(LCD_COLOR_DARKBLUE);
-    BSP_LCD_FillRect(b->x, b->y, b->width, b->height);
+    BSP_LCD_SetTextColor(backgroundColor);
+    BSP_LCD_FillRect(x, y, buttonW, buttonH);
 
     // centre the text in the button
-    uint32_t textX = b->x + (b->width - strlen(b->buttonText) * Font16.Width) / 2;
-    uint32_t textY = b->y + (b->height - Font16.Height) / 2;
+    uint32_t textX = x + (buttonW - strlen(label) * Font16.Width) / 2;
+    uint32_t textY = y + (buttonH - Font16.Height) / 2;
 
     BSP_LCD_SetFont(&Font16);
-    BSP_LCD_SetBackColor(LCD_COLOR_DARKBLUE);
+    BSP_LCD_SetBackColor(backgroundColor);
     BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
-    BSP_LCD_DisplayStringAt(textX, textY, (uint8_t *)b->buttonText, LEFT_MODE);
+    BSP_LCD_DisplayStringAt(textX, textY, (uint8_t *)label, LEFT_MODE);
 }
 
+
+void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint32_t borderColor, char *label)
+{
+    // outline only
+    BSP_LCD_SetTextColor(borderColor);
+    BSP_LCD_DrawRect(x, y, buttonW - 1, BTN_H - 1);
+
+    // typed text, left aligned
+    uint32_t textY = y + (BTN_H - Font16.Height) / 2;
+
+    BSP_LCD_SetFont(&Font16);
+    BSP_LCD_SetBackColor(LCD_COLOR_WHITE);
+    BSP_LCD_SetTextColor(LCD_COLOR_BLACK);
+    BSP_LCD_DisplayStringAt(x + 6, textY, (uint8_t *)label, LEFT_MODE);
+}
+
+
+
+void drawKeyboard(void)
+{
+    const char *rows[4] = { "1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'" };
+
+    for (int r = 0; r < 4; r++)
+    {// row 4 starts after Shift
+        uint16_t startX = (r == 3) ? 72 : 0;
+        for (int i = 0; rows[r][i] != '\0'; i++)
+        {
+            char label[2] = { rows[r][i], '\0' };
+            drawButton(startX + i * KEY_W, KB_Y + r * KEY_H, KEY_W - 1, KEY_H - 1, KEY_COLOR, label);
+        }
+    }
+
+    uint16_t y = KB_Y + 3 * KEY_H;
+    drawButton(0,   y, 71, KEY_H - 1, KEY_COLOR, "Shift");
+    drawButton(408, y, 71, KEY_H - 1, KEY_COLOR, "Del");
+
+    y += KEY_H;
+    drawButton(0,   y, 95,  KEY_H - 1, KEY_COLOR, "#+=");
+    drawButton(96,  y, 47,  KEY_H - 1, KEY_COLOR, "@");
+    drawButton(144, y, 191, KEY_H - 1, KEY_COLOR, "space");
+    drawButton(336, y, 47,  KEY_H - 1, KEY_COLOR, ".");
+    drawButton(384, y, 95,  KEY_H - 1, KEY_COLOR, "Next");
+}
 
 
