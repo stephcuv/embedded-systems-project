@@ -124,8 +124,11 @@ void uiTouchCheck(void)
     		}
     		else if(insideCheck(tx, ty, SCREEN_END_BTN, SCREEN_FOOTER, BTN_W, BTN_H)) //next button
     		{
-    			cPagePasswordList++;
-    			 drawPasswordList();
+    			if ((cPagePasswordList + 1) * 6 < accCount)
+    			{
+    			    cPagePasswordList++;
+    			    drawPasswordList();
+    			}
     		}
         	else if(insideCheck(tx, ty, 0, SCREEN_FOOTER, BTN_W, BTN_H)) //prev button
         	{
@@ -134,6 +137,17 @@ void uiTouchCheck(void)
         			cPagePasswordList--;
         			drawPasswordList();
         		}
+        	}
+        	else
+        	{
+        	    for (uint8_t i = 0; i < 6; i++)
+        	    {
+        	        if (insideCheck(tx, ty, 0, 34 + i * 34, SCREEN_W, 33))
+        	        {
+        	            typeAccount(cPagePasswordList * 6 + i);
+        	            break;
+        	        }
+        	    }
         	}
         }
 

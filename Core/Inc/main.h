@@ -57,6 +57,7 @@ extern uint32_t accCount;
 const char *getAccountName(uint32_t index);
 void saveAccount(const char *site, const char *email, const char *password);
 HAL_StatusTypeDef eraseFlash(void);
+void typeAccount(uint32_t index);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/

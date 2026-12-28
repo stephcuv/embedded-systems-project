@@ -570,6 +570,20 @@ void cryptPassword(Data *acc)          // encrypts OR decrypts
 /*************************************************************************************************************
  * HID keyboard functions
 **************************************************************************************************************/
+void typeAccount(uint32_t index)
+{
+    if (index >= accCount) return;              // empty row
+
+    Data acc = readFlash_searchUser(index);     // reads and decrypts
+
+    typeString(acc.email);                      // your "username" field
+    pressKey(0, 0x2B);                          // Tab
+    typeString(acc.password);
+    pressKey(0, 0x28);                          // Enter
+
+    memset(&acc, 0, sizeof(acc));               // wipe the plain text from RAM
+}
+
 
 void pressKey(uint8_t modifier, uint8_t keycode)
 {
