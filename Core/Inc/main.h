@@ -54,6 +54,8 @@ void Error_Handler(void);
 
 /* USER CODE BEGIN EFP */
 extern uint32_t accCount;
+const char *getAccountName(uint32_t index);
+void saveAccount(const char *site, const char *email, const char *password);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/

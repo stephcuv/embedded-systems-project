@@ -176,12 +176,6 @@ while (1)
 	      memcpy(&test.iv[i * 4], &r, 4);
 	  }
 
-	  cryptPassword(&test);              // encrypt
-	  typeString(test.email);         // should type: pass123
-	  pressKey(0, 0x28);
-	  typeString(test.password);         // should type: pass123
-	  pressKey(0, 0x28);
-	  cryptPassword(&test);              // decrypt again
 	  typeString(test.email);         // should type: pass123
 	  pressKey(0, 0x28);
 	  typeString(test.password);         // should type: pass123
@@ -605,58 +599,72 @@ void typeString(const char *text)
 
 
 /*************************************************************************************************************
+ * SAVE function
+**************************************************************************************************************/
+
+void saveAccount(const char *site, const char *email, const char *password)
+{
+    Data acc = {0};
+    if (accCount >= 2340 || site[0] == '\0') return;    // return without a value
+
+    strncpy(acc.accountDetails, site, FLASH_INPUT_SIZE - 1);
+    strncpy(acc.email, email, FLASH_INPUT_SIZE - 1);
+    strncpy(acc.password, password, FLASH_INPUT_SIZE - 1);
+
+    writeToFlash_safeUser(&acc, &accCount, accCount > 0);
+}
+/*************************************************************************************************************
  * MEM functions
 **************************************************************************************************************/
 
-
-HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written)
+HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet, uint32_t *ofset, uint8_t sector_written)
 {
-	  HAL_StatusTypeDef flashStatus = HAL_OK;
-	  uint32_t cAdress = FLASH_BASE_ADRESS + (*ofset * (3*FLASH_INPUT_SIZE));
+    HAL_StatusTypeDef flashStatus = HAL_OK;
 
-	  flashStatus = HAL_FLASH_Unlock();
-
-    if(!sector_written)
+    // encrypt a copy, with a new random IV
+    Data encrypted = *completeDataSet;
+    for (uint32_t i = 0; i < 4; i++)
     {
-  	  FLASH_EraseInitTypeDef eraseInit = {0};
-  	  uint32_t sectorError = 0;
-
-  	  eraseInit.TypeErase    = FLASH_TYPEERASE_SECTORS;
-  	  eraseInit.Sector       = FLASH_SECTOR_ID;
-  	  eraseInit.NbSectors    = 1;
-  	  eraseInit.VoltageRange = FLASH_VOLTAGE_RNG;
-
-  	  flashStatus = HAL_FLASHEx_Erase(&eraseInit,&sectorError);
-
-  	  if(flashStatus != HAL_OK)
-  	  {
-  		  HAL_FLASH_Lock();
-  		  return flashStatus;
-  	  }
-
-  	  *ofset = 0;
-  	  cAdress = FLASH_BASE_ADRESS;
+        uint32_t r;
+        if (HAL_RNG_GenerateRandomNumber(&hrng, &r) != HAL_OK) return HAL_ERROR;
+        memcpy(&encrypted.iv[i * 4], &r, 4);
     }
-    //word = 4 bytes
-    const uint32_t *words = (const uint32_t *)completeDataSet;
+    cryptPassword(&encrypted);
 
-    for (uint32_t i = 0; i < sizeof(Data) / 4; i++)      // 96 / 4 = 24 words
+    HAL_FLASH_Unlock();
+
+    if (!sector_written)
     {
-        flashStatus = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, //vaste waarde van een word
-                                        cAdress + (i * 4),   // 1 word verder (4bytes)
-                                        words[i]);           // val van words i
+        FLASH_EraseInitTypeDef eraseInit = {0};
+        uint32_t sectorError = 0;
+
+        eraseInit.TypeErase    = FLASH_TYPEERASE_SECTORS;
+        eraseInit.Sector       = FLASH_SECTOR_ID;
+        eraseInit.NbSectors    = 1;
+        eraseInit.VoltageRange = FLASH_VOLTAGE_RNG;
+
+        flashStatus = HAL_FLASHEx_Erase(&eraseInit, &sectorError);
         if (flashStatus != HAL_OK)
         {
-            break;
+            HAL_FLASH_Lock();
+            return flashStatus;
         }
+        *ofset = 0;
     }
-    if(flashStatus == HAL_OK) (*ofset)++;
+
+    uint32_t cAdress = FLASH_BASE_ADRESS + (*ofset * sizeof(Data));
+    const uint32_t *words = (const uint32_t *)&encrypted;
+
+    for (uint32_t i = 0; i < sizeof(Data) / 4; i++)      // 112 / 4 = 28 words
+    {
+        flashStatus = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, cAdress + (i * 4), words[i]);
+        if (flashStatus != HAL_OK) break;
+    }
+    if (flashStatus == HAL_OK) (*ofset)++;
 
     HAL_FLASH_Lock();
     return flashStatus;
 }
-
-
 
 
 Data readFlash_searchUser(uint32_t index)
@@ -666,11 +674,11 @@ Data readFlash_searchUser(uint32_t index)
 
     const Data *stored = (const Data *)cAdress;   // look at the flash as a Data
 
-    if ((uint8_t)stored->email[0] != 0xFF)        // 0xFF = leeg, geen data
+    if ((uint8_t)stored->accountDetails[0] != 0xFF)        // 0xFF = leeg, geen data
     {
         cReadUser = *stored;                      // copy all 96 bytes to RAM
+        cryptPassword(&cReadUser);
     }
-
     return cReadUser;
 }
 
@@ -678,11 +686,21 @@ uint32_t accAmount(void)
 {
 	  //tellen hoeveel accounts er in mem zitten
 	  uint32_t count = 0;
-	  while (count < 2340 && readFlash_searchUser(count).email[0] != '\0')   // 2730 fit in 256K
+	  while (count < 2340 && readFlash_searchUser(count).accountDetails[0] != '\0')   // 2730 fit in 256K
 	  {
 	      count++;
 	  }
 	  return count;
+}
+
+const char *getAccountName(uint32_t index)
+{
+    if (index >= accCount)
+    {
+        return NULL;                     // no account here
+    }
+    const Data *stored = (const Data *)(FLASH_BASE_ADRESS + index * sizeof(Data));
+    return stored->accountDetails;
 }
 /* USER CODE END 4 */
 

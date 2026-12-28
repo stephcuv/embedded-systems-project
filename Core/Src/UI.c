@@ -119,12 +119,15 @@ void uiTouchCheck(void)
     		else if(insideCheck(tx, ty, SCREEN_END_BTN, SCREEN_FOOTER, BTN_W, BTN_H)) //next button
     		{
     			cPagePasswordList++;
-    			void drawPasswordList();
-
+    			 drawPasswordList();
     		}
         	else if(insideCheck(tx, ty, 0, SCREEN_FOOTER, BTN_W, BTN_H)) //prev button
         	{
-
+        		if(cPagePasswordList > 0)
+        		{
+        			cPagePasswordList--;
+        			drawPasswordList();
+        		}
         	}
         }
 
@@ -144,8 +147,9 @@ void uiTouchCheck(void)
         	{
         		if(fieldCheck())
         		{
-                	//write to mem
+        			saveAccount(newUserFields[0],newUserFields[1], newUserFields[2]);
         			resetNewUserScreen();
+        			drawPasswordList();
         			screen = PASSWORD_LIST_SCREEN;
         			BSP_LCD_SetLayerVisible(1, ENABLE);
         		}
@@ -230,7 +234,20 @@ void handleKey(char key)
 
 void drawPasswordList(void)
 {
-
+	BSP_LCD_SelectLayer(1);
+	for(uint16_t i = 0; i < 6; i++)
+	{
+		uint16_t index = cPagePasswordList * 6;
+		char *accDetails = getAccountName(index + i);
+		if(accDetails)
+		{
+	        drawEmptyButton(0, 34 + i * 34, SCREEN_W, 33, LCD_COLOR_BLACK, accDetails);
+		}
+		else
+		{
+	        drawEmptyButton(0, 34 + i * 34, SCREEN_W, 33, LCD_COLOR_BLACK, "");
+		}
+	}
 }
 
 
@@ -270,10 +287,7 @@ void drawLayer1(void)
     drawButton(0,   0, BTN_W,    BTN_H, LCD_COLOR_LIGHTBLUE, "passwords");
     drawButton(SCREEN_END_BTN, 0, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "new");
 
-    for (int i = 0; i < 6; i++)
-    {
-        drawEmptyButton(0, 34 + i * 34, SCREEN_W, 33, LCD_COLOR_BLACK, "");
-    }
+    drawPasswordList();
 
     // bottom bar
     drawButton(0,   SCREEN_FOOTER, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
