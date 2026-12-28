@@ -116,6 +116,12 @@ void uiTouchCheck(void)
                 screen = NEW_USER_SCREEN;
                 BSP_LCD_SetLayerVisible(1, DISABLE);
         	}
+        	else if (insideCheck(tx, ty, 182, SCREEN_FOOTER, BTN_W, BTN_H))   // reset button
+        	{
+        		eraseFlash();
+        		cPagePasswordList = 0;
+        		drawPasswordList();
+    		}
     		else if(insideCheck(tx, ty, SCREEN_END_BTN, SCREEN_FOOTER, BTN_W, BTN_H)) //next button
     		{
     			cPagePasswordList++;

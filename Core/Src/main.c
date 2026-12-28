@@ -167,20 +167,18 @@ while (1)
 
   if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
   {
-	  Data test = { "gmail", "test@mail.com", "pass123" };
-	  writeToFlash_safeUser(&test, &accCount, 0);              // 0 = erase first
+      // TEST: type every saved account
+      for (uint32_t i = 0; i < accCount; i++)
+      {
+          Data acc = readFlash_searchUser(i);      // reads and decrypts
 
-	  for (uint32_t i = 0; i < 4; i++)
-	  {
-	      uint32_t r;
-	      if (HAL_RNG_GenerateRandomNumber(&hrng, &r) != HAL_OK) Error_Handler();
-	      memcpy(&test.iv[i * 4], &r, 4);
-	  }
-
-	  typeString(test.email);         // should type: pass123
-	  pressKey(0, 0x28);
-	  typeString(test.password);         // should type: pass123
-	  pressKey(0, 0x28);
+          typeString(acc.accountDetails);
+          pressKey(0, 0x2B);                       // Tab
+          typeString(acc.email);
+          pressKey(0, 0x2B);                       // Tab
+          typeString(acc.password);
+          pressKey(0, 0x28);                       // Enter
+      }
   }
 
   previous = now;
@@ -632,27 +630,14 @@ HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet, uint32_t *ofset, 
     }
     cryptPassword(&encrypted);
 
-    HAL_FLASH_Unlock();
-
     if (!sector_written)
     {
-        FLASH_EraseInitTypeDef eraseInit = {0};
-        uint32_t sectorError = 0;
-
-        eraseInit.TypeErase    = FLASH_TYPEERASE_SECTORS;
-        eraseInit.Sector       = FLASH_SECTOR_ID;
-        eraseInit.NbSectors    = 1;
-        eraseInit.VoltageRange = FLASH_VOLTAGE_RNG;
-
-        flashStatus = HAL_FLASHEx_Erase(&eraseInit, &sectorError);
-        if (flashStatus != HAL_OK)
-        {
-            HAL_FLASH_Lock();
-            return flashStatus;
-        }
+        flashStatus = eraseFlash();
+        if (flashStatus != HAL_OK) return flashStatus;
         *ofset = 0;
     }
 
+    HAL_FLASH_Unlock();
     uint32_t cAdress = FLASH_BASE_ADRESS + (*ofset * sizeof(Data));
     const uint32_t *words = (const uint32_t *)&encrypted;
 
@@ -681,6 +666,26 @@ Data readFlash_searchUser(uint32_t index)
         cryptPassword(&cReadUser);
     }
     return cReadUser;
+}
+
+HAL_StatusTypeDef eraseFlash(void)
+{
+    FLASH_EraseInitTypeDef eraseInit = {0};
+    uint32_t sectorError = 0;
+
+    eraseInit.TypeErase    = FLASH_TYPEERASE_SECTORS;
+    eraseInit.Sector       = FLASH_SECTOR_ID;
+    eraseInit.NbSectors    = 1;
+    eraseInit.VoltageRange = FLASH_VOLTAGE_RNG;
+
+    HAL_FLASH_Unlock();
+    __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+                           FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_ERSERR);
+    HAL_StatusTypeDef status = HAL_FLASHEx_Erase(&eraseInit, &sectorError);
+    HAL_FLASH_Lock();
+
+    if (status == HAL_OK) accCount = 0;
+    return status;
 }
 
 uint32_t accAmount(void)
