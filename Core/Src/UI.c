@@ -314,7 +314,11 @@ void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint
 
 void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t borderColor, char *label)
 {
-    // outline only
+    // clear the old content
+    BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
+    BSP_LCD_FillRect(x, y, buttonW - 1, buttonH - 1);
+
+    // outline
     BSP_LCD_SetTextColor(borderColor);
     BSP_LCD_DrawRect(x, y, buttonW - 1, buttonH - 1);
 
@@ -326,7 +330,6 @@ void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH,
     BSP_LCD_SetTextColor(LCD_COLOR_BLACK);
     BSP_LCD_DisplayStringAt(x + 6, textY, (uint8_t *)label, LEFT_MODE);
 }
-
 
 
 void drawKeyboard(void)

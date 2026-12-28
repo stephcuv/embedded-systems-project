@@ -9,5 +9,5 @@
 ../Core/Src/UI.c:283:6:drawLayer1	16	static
 ../Core/Src/UI.c:299:6:drawButton	32	static
 ../Core/Src/UI.c:315:6:drawEmptyButton	32	static
-../Core/Src/UI.c:332:6:drawKeyboard	32	static
-../Core/Src/UI.c:359:9:fieldCheck	16	static
+../Core/Src/UI.c:335:6:drawKeyboard	32	static
+../Core/Src/UI.c:362:9:fieldCheck	16	static

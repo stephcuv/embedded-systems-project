@@ -168,6 +168,7 @@ while (1)
   if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
   {
 	  Data test = { "gmail", "test@mail.com", "pass123" };
+	  writeToFlash_safeUser(&test, &accCount, 0);              // 0 = erase first
 
 	  for (uint32_t i = 0; i < 4; i++)
 	  {
