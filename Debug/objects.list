@@ -1,4 +1,5 @@
 "./Core/Src/UI.o"
+"./Core/Src/aes.o"
 "./Core/Src/keyboard_lut.o"
 "./Core/Src/main.o"
 "./Core/Src/stm32f7xx_hal_msp.o"
@@ -52,6 +53,7 @@
 "./Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_pwr_ex.o"
 "./Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_rcc.o"
 "./Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_rcc_ex.o"
+"./Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_rng.o"
 "./Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_sdram.o"
 "./Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_sram.o"
 "./Drivers/STM32F7xx_HAL_Driver/Src/stm32f7xx_hal_uart.o"

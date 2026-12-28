@@ -1,4 +1,5 @@
 #include "UI.h"
+#include "main.h"
 
 uint8_t wasTouched = 0;
 Screen screen = PASSWORD_LIST_SCREEN;
@@ -6,19 +7,26 @@ Screen screen = PASSWORD_LIST_SCREEN;
 uint8_t activeField = 0; /* website = 0
 							username = 1
 							password = 2
-*/
+ 	 	 	 	 	 	 */
+uint8_t cPagePasswordList = 0;
 
 char newUserFields[3][FIELD_SIZE];
-static const char *keys[3][5] = {
+const char *keys[3][5] = {
     { "1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'.@-", "\1\2 ,;:!?\b\t" },
     { "1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN'.@-", "\1\2 ,;:!?\b\t" },
     { "1234567890", "!\"#$%&'()*", "+,-./:;<=>", "?@[\\]^_{|}", "\1\2 `~,.?\b\t" }
 };
-static uint8_t kbPage = 0; /*houd bij welke van de 3 keyboard screens er zichtbaar zijn
+ uint8_t kbPage = 0; /*houd bij welke van de 3 keyboard screens er zichtbaar zijn
 							0: lowercase
 							1: uppercase
 							2: symbols
 							*/
+
+
+
+/*************************************************************************************************************
+ * lcd funcs
+**************************************************************************************************************/
 
 
 
@@ -65,6 +73,14 @@ void resetNewUserScreen(void)
 }
 
 
+
+
+/*************************************************************************************************************
+ * touch control
+**************************************************************************************************************/
+
+
+
 uint8_t insideCheck(uint16_t tx, uint16_t ty, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
 {
     uint16_t left   = x;
@@ -102,6 +118,8 @@ void uiTouchCheck(void)
         	}
     		else if(insideCheck(tx, ty, SCREEN_END_BTN, SCREEN_FOOTER, BTN_W, BTN_H)) //next button
     		{
+    			cPagePasswordList++;
+    			void drawPasswordList();
 
     		}
         	else if(insideCheck(tx, ty, 0, SCREEN_FOOTER, BTN_W, BTN_H)) //prev button
@@ -156,17 +174,10 @@ void uiTouchCheck(void)
 
 
 
+/*************************************************************************************************************
+ * keyboard handeling
+**************************************************************************************************************/
 
-
-
-uint8_t fieldCheck(void)
-{
-	for(uint8_t i = 0; i < 3; i++)
-	{
-		if(strlen(newUserFields[i]) == 0) return 0;
-	}
-	return 1;
-}
 
 
 char getKey(uint16_t tx, uint16_t ty)
@@ -213,14 +224,23 @@ void handleKey(char key)
 
 
 
+/*************************************************************************************************************
+ * PASSWORD List
+**************************************************************************************************************/
+
+void drawPasswordList(void)
+{
+
+}
 
 
 
 
 
-/**********************************************************************************
+
+/*************************************************************************************************************
  * DRAWING FUNCTIONS
- **********************************************************************************/
+**************************************************************************************************************/
 
 void drawLayer0(void)
 {
@@ -313,3 +333,21 @@ void drawKeyboard(void)
         }
     }
 }
+
+
+
+
+/*************************************************************************************************************
+ * random
+**************************************************************************************************************/
+
+
+uint8_t fieldCheck(void)
+{
+	for(uint8_t i = 0; i < 3; i++)
+	{
+		if(strlen(newUserFields[i]) == 0) return 0;
+	}
+	return 1;
+}
+

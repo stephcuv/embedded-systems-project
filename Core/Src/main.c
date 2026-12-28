@@ -26,6 +26,7 @@
 #include "keyboard_lut.h"
 #include "UI.h"
 #include <string.h>
+#include "aes.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -43,12 +44,16 @@
 #define FLASH_VOLTAGE_RNG FLASH_VOLTAGE_RANGE_3
 
 //hier geplaatst ipv PTD doordat gebruik maakt van FLASH_INPUT_SIZE
-typedef struct {
-	  char email[FLASH_INPUT_SIZE];
-	  char username[FLASH_INPUT_SIZE];
-	  char password[FLASH_INPUT_SIZE];
+typedef struct
+{
+    char accountDetails[FLASH_INPUT_SIZE];
+    char email[FLASH_INPUT_SIZE];
+    char password[FLASH_INPUT_SIZE];
+    uint8_t iv[16];
+} Data;
 
-}Data;
+const uint8_t key[16] = { 0x12,0x8A,0x3F,0xC1,0x57,0x09,0xE4,0x6B,
+                                0xD2,0x71,0x0C,0x95,0xAE,0x48,0xF3,0x2D };
 
 /* USER CODE END PD */
 
@@ -63,13 +68,15 @@ DMA2D_HandleTypeDef hdma2d;
 
 LTDC_HandleTypeDef hltdc;
 
+RNG_HandleTypeDef hrng;
+
 UART_HandleTypeDef huart1;
 
 SDRAM_HandleTypeDef hsdram1;
 
 /* USER CODE BEGIN PV */
 extern USBD_HandleTypeDef hUsbDeviceFS;
-
+uint32_t accCount = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -80,10 +87,15 @@ static void MX_LTDC_Init(void);
 static void MX_DMA2D_Init(void);
 static void MX_FMC_Init(void);
 static void MX_USART1_UART_Init(void);
+static void MX_RNG_Init(void);
 /* USER CODE BEGIN PFP */
 HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written);
 Data readFlash_searchUser(uint32_t index);
 uint32_t accAmount(void);
+
+void cryptPassword(Data *acc);         // encrypts of decrypts
+void pressKey(uint8_t modifier, uint8_t keycode);
+void typeString(const char *text);
 
 
 /* USER CODE END PFP */
@@ -130,93 +142,55 @@ int main(void)
   MX_DMA2D_Init();
   MX_FMC_Init();
   MX_USART1_UART_Init();
+  MX_RNG_Init();
   /* USER CODE BEGIN 2 */
   //runned maar 1 keer (void setup)
-  uint8_t report[8] = {0};
   GPIO_PinState previous = GPIO_PIN_RESET;
 //zie embedded project file.txt
 
-uint32_t accCount =  accAmount();
+accCount =  accAmount();
 lcdInitialize();
 
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1)
-  {
+while (1)
+{
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+  uiTouchCheck();
 
-	  uiTouchCheck();
+  GPIO_PinState now = HAL_GPIO_ReadPin(usr_button_GPIO_Port, usr_button_Pin);
+  HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, now);
 
+  if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
+  {
+	  Data test = { "gmail", "test@mail.com", "pass123" };
 
-	GPIO_PinState now = HAL_GPIO_ReadPin(usr_button_GPIO_Port, usr_button_Pin);
-    HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, now);
-    Data currentData;
+	  for (uint32_t i = 0; i < 4; i++)
+	  {
+	      uint32_t r;
+	      if (HAL_RNG_GenerateRandomNumber(&hrng, &r) != HAL_OK) Error_Handler();
+	      memcpy(&test.iv[i * 4], &r, 4);
+	  }
 
-    if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
-    {
-      Data test = { "test@mail.com", "user", "pass123" };
-      writeToFlash_safeUser(&test, &accCount, accCount > 0);
-
-
-      report[0] = LUT[accCount].modifier;
-      report[2] = LUT[accCount].keycode;
-
-
-      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
-      HAL_Delay(20);
-      report[0] = 0;
-      report[2] = 0;
-      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
-
-      for(uint32_t i = 0; i < accCount; i++)
-      {
-    	  Data tempAcc = readFlash_searchUser(i);
-    	  for(uint32_t y = 0; y < 32; y++)
-    	  {
-    	      report[0] = LUT[tempAcc.email[y]].modifier;
-    	      report[2] = LUT[tempAcc.email[y]].keycode;
-
-
-    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
-    	      HAL_Delay(20);
-    	      report[0] = 0;
-    	      report[2] = 0;
-    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
-    	  }
-    	  for(uint32_t y = 0; y < 32; y++)
-    	  {
-    	      report[0] = LUT[tempAcc.username[y]].modifier;
-    	      report[2] = LUT[tempAcc.username[y]].keycode;
-
-    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
-    	      HAL_Delay(20);
-    	      report[0] = 0;
-    	      report[2] = 0;
-    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
-    	  }
-    	  for(uint32_t y = 0; y < 32; y++)
-    	  {
-    	      report[0] = LUT[tempAcc.password[y]].modifier;
-    	      report[2] = LUT[tempAcc.password[y]].keycode;
-
-    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
-    	      HAL_Delay(20);
-    	      report[0] = 0;
-    	      report[2] = 0;
-    	      USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
-    	  }
-      }
-    }
-
-    accCount = accAmount();
-    previous = now;
-    HAL_Delay(20);
+	  cryptPassword(&test);              // encrypt
+	  typeString(test.email);         // should type: pass123
+	  pressKey(0, 0x28);
+	  typeString(test.password);         // should type: pass123
+	  pressKey(0, 0x28);
+	  cryptPassword(&test);              // decrypt again
+	  typeString(test.email);         // should type: pass123
+	  pressKey(0, 0x28);
+	  typeString(test.password);         // should type: pass123
+	  pressKey(0, 0x28);
   }
 
+  previous = now;
+  HAL_Delay(20);
+}
   /* USER CODE END 3 */
 }
 
@@ -420,6 +394,32 @@ static void MX_LTDC_Init(void)
 }
 
 /**
+  * @brief RNG Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_RNG_Init(void)
+{
+
+  /* USER CODE BEGIN RNG_Init 0 */
+
+  /* USER CODE END RNG_Init 0 */
+
+  /* USER CODE BEGIN RNG_Init 1 */
+
+  /* USER CODE END RNG_Init 1 */
+  hrng.Instance = RNG;
+  if (HAL_RNG_Init(&hrng) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN RNG_Init 2 */
+
+  /* USER CODE END RNG_Init 2 */
+
+}
+
+/**
   * @brief USART1 Initialization Function
   * @param None
   * @retval None
@@ -562,6 +562,53 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
+
+/*************************************************************************************************************
+ * encryption
+**************************************************************************************************************/
+void cryptPassword(Data *acc)          // encrypts OR decrypts
+{
+    struct AES_ctx ctx;
+    AES_init_ctx_iv(&ctx, key, acc->iv);
+    AES_CTR_xcrypt_buffer(&ctx, (uint8_t *)acc->email,    sizeof(acc->email));
+    AES_CTR_xcrypt_buffer(&ctx, (uint8_t *)acc->password, sizeof(acc->password));
+}
+
+/*************************************************************************************************************
+ * HID keyboard functions
+**************************************************************************************************************/
+
+void pressKey(uint8_t modifier, uint8_t keycode)
+{
+    uint8_t report[8] = {0};
+
+    report[0] = modifier;
+    report[2] = keycode;
+    USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
+    HAL_Delay(20);
+
+    report[0] = 0;
+    report[2] = 0;
+    USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
+    HAL_Delay(20);
+}
+
+void typeString(const char *text)
+{
+    for (uint32_t y = 0; y < FLASH_INPUT_SIZE && text[y] != '\0'; y++)
+    {
+        AsciiHidKey key = LUT[(uint8_t)text[y] & 0x7F];
+        pressKey(key.modifier, key.keycode);
+        if (key.dead_key) pressKey(0, 0x2C);             // space after ` or ~
+    }
+}
+
+
+/*************************************************************************************************************
+ * MEM functions
+**************************************************************************************************************/
+
+
 HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written)
 {
 	  HAL_StatusTypeDef flashStatus = HAL_OK;
@@ -627,19 +674,16 @@ Data readFlash_searchUser(uint32_t index)
     return cReadUser;
 }
 
-
-
 uint32_t accAmount(void)
 {
 	  //tellen hoeveel accounts er in mem zitten
 	  uint32_t count = 0;
-	  while (count < 2730 && readFlash_searchUser(count).email[0] != '\0')   // 2730 fit in 256K
+	  while (count < 2340 && readFlash_searchUser(count).email[0] != '\0')   // 2730 fit in 256K
 	  {
 	      count++;
 	  }
 	  return count;
 }
-
 /* USER CODE END 4 */
 
 /**

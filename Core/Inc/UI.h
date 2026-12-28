@@ -47,7 +47,7 @@ uint8_t fieldCheck(void);
 char getKey(uint16_t tx, uint16_t ty);
 void handleKey(char key);
 
-
+void drawPasswordList(void);
 void drawLayer0(void);
 void drawLayer1(void);
 void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t backgroundColor, char *label);
