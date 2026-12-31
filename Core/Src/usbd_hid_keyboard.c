@@ -49,9 +49,9 @@ EndBSPDependencies */
 
 /* keyboard sizes (override the mouse values from usbd_hid.h) */
 #undef  HID_EPIN_SIZE
-#define HID_EPIN_SIZE              0x08U
+#define HID_EPIN_SIZE              ( 0x08U )
 #undef  HID_MOUSE_REPORT_DESC_SIZE
-#define HID_MOUSE_REPORT_DESC_SIZE 45U
+#define HID_MOUSE_REPORT_DESC_SIZE ( 45U )
 
 
 /** @addtogroup STM32_USB_DEVICE_LIBRARY

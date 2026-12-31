@@ -1,390 +1,504 @@
-#include "UI.h"
+#include <stdint.h>
+#include <string.h>
+
 #include "main.h"
+#include "stm32746g_discovery_lcd.h"
+#include "stm32746g_discovery_ts.h"
 
-uint8_t wasTouched = 0;
-Screen screen = PASSWORD_LIST_SCREEN;
+#include "UI.h"
 
-uint8_t activeField = 0; /* website = 0
+#define uiSCREEN_WIDTH          ( 480U )
+#define uiSCREEN_HEIGHT         ( 272U )
+#define uiBYTES_PER_PIXEL       ( 4U )
+#define uiLAYER_NEW_USER        ( 0U )
+#define uiLAYER_PASSWORDS       ( 1U )
+
+#define uiBUTTON_WIDTH          ( 116U )
+#define uiBUTTON_HEIGHT         ( 32U )
+#define uiRIGHT_BUTTON_X        ( uiSCREEN_WIDTH - uiBUTTON_WIDTH )
+#define uiRESET_BUTTON_X        ( 182U )
+#define uiFOOTER_Y              ( 240U )
+#define uiBORDER                ( 1U )
+#define uiTEXT_MARGIN           ( 6U )
+#define uiHALF                  ( 2U )
+
+#define uiROWS_PER_PAGE         ( 6U )
+#define uiROW_FIRST_Y           ( 34U )
+#define uiROW_PITCH             ( 34U )
+#define uiROW_HEIGHT            ( 33U )
+
+#define uiFIELD_SITE            ( 0U )
+#define uiFIELD_EMAIL           ( 1U )
+#define uiFIELD_PASSWORD        ( 2U )
+#define uiFIELD_COUNT           ( 3U )
+#define uiFIELD_PITCH           ( 33U )
+#define uiFIELD_WIDTH           ( uiSCREEN_WIDTH - uiBUTTON_WIDTH )
+#define uiFIELD_Y( ucField )    ( uiFIELD_PITCH * ( ( ucField ) + 1U ) )
+
+#define uiKEY_WIDTH             ( 48U )
+#define uiKEY_HEIGHT            ( 28U )
+#define uiKEY_COLOR             ( LCD_COLOR_DARKGRAY )
+#define uiKEYBOARD_Y            ( 132U )
+#define uiKEYBOARD_ROWS         ( 5U )
+#define uiKEYBOARD_COLUMNS      ( 10U )
+#define uiPAGE_LOWER            ( 0U )
+#define uiPAGE_UPPER            ( 1U )
+#define uiPAGE_SYMBOLS          ( 2U )
+#define uiPAGE_COUNT            ( 3U )
+#define uiKEY_SHIFT             ( '\x01' )
+#define uiKEY_SYMBOLS           ( '\x02' )
+#define uiKEY_NEXT              ( '\t' )
+#define uiKEY_DELETE            ( '\b' )
+
+typedef enum
+{
+    ePasswordListScreen,
+    eNewUserScreen
+} Screen_t;
+
+static void prvResetNewUserScreen( void );
+static uint8_t prvInsideCheck( uint16_t usTouchX, uint16_t usTouchY, uint16_t usX, uint16_t usY, uint16_t usWidth, uint16_t usHeight );
+static uint8_t prvFieldCheck( void );
+static char prvGetKey( uint16_t usTouchX, uint16_t usTouchY );
+static void prvHandleKey( char cKey );
+static void prvDrawPasswordList( void );
+static void prvDrawNewUserLayer( void );
+static void prvDrawPasswordLayer( void );
+static void prvDrawButton( uint16_t usX, uint16_t usY, uint16_t usWidth, uint16_t usHeight, uint32_t ulBackColor, const char *pcLabel );
+static void prvDrawEmptyButton( uint16_t usX, uint16_t usY, uint16_t usWidth, uint16_t usHeight, const char *pcText );
+static void prvDrawKeyboard( void );
+
+static uint8_t ucActiveField = uiFIELD_SITE;   /* website = 0
 							username = 1
 							password = 2
  	 	 	 	 	 	 */
-uint8_t cPagePasswordList = 0;
-
-char newUserFields[3][FIELD_SIZE];
-const char *keys[3][5] = {
-    { "1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'.@-", "\1\2 ,;:!?\b\t" },
-    { "1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN'.@-", "\1\2 ,;:!?\b\t" },
-    { "1234567890", "!\"#$%&'()*", "+,-./:;<=>", "?@[\\]^_{|}", "\1\2 `~,.?\b\t" }
-};
- uint8_t kbPage = 0; /*houd bij welke van de 3 keyboard screens er zichtbaar zijn
+static uint8_t ucKeyboardPage = uiPAGE_LOWER;   /*houd bij welke van de 3 keyboard screens er zichtbaar zijn
 							0: lowercase
 							1: uppercase
 							2: symbols
 							*/
-
-
+static uint16_t usPasswordPage = 0U;
+static char cNewUserFields[ uiFIELD_COUNT ][ mainINPUT_SIZE ];
+static const char * const pcKeys[ uiPAGE_COUNT ][ uiKEYBOARD_ROWS ] =
+{
+    { "1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'.@-", "\x01\x02 ,;:!?\b\t" },
+    { "1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN'.@-", "\x01\x02 ,;:!?\b\t" },
+    { "1234567890", "!\"#$%&'()*", "+,-./:;<=>", "?@[\\]^_{|}", "\x01\x02 `~,.?\b\t" }
+};
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * lcd funcs
 **************************************************************************************************************/
-
-
-
-void lcdInitialize(void)
+void vUiInitialize( void )
 {
-	//layer 0 = nieuw passwoord toevoegen
-	// layer 1 = lijst bestaande passwoorden
+    //layer 0 = nieuw passwoord toevoegen
+    // layer 1 = lijst bestaande passwoorden
+    ( void ) BSP_LCD_Init();
 
+    BSP_LCD_LayerDefaultInit( uiLAYER_PASSWORDS, LCD_FB_START_ADDRESS );
+    BSP_LCD_LayerDefaultInit( uiLAYER_NEW_USER, LCD_FB_START_ADDRESS + ( uiSCREEN_WIDTH * uiSCREEN_HEIGHT * uiBYTES_PER_PIXEL ) );
+    /* Enable the LCD */
+    BSP_LCD_DisplayOn();
 
-	  BSP_LCD_Init();
+    /* Select the LCD Background Layer  */
+    BSP_LCD_SelectLayer( uiLAYER_NEW_USER );
+    /* Clear the Background Layer */
+    BSP_LCD_Clear( LCD_COLOR_WHITE );
+    prvDrawNewUserLayer();
 
-	  BSP_LCD_LayerDefaultInit(1, LCD_FB_START_ADDRESS);
-	  BSP_LCD_LayerDefaultInit(0, LCD_FB_START_ADDRESS+(480*272*4));
-	  /* Enable the LCD */
-	  BSP_LCD_DisplayOn();
-	  /* Select the LCD Background Layer  */
-	  BSP_LCD_SelectLayer(0);
-	  /* Clear the Background Layer */
-	  BSP_LCD_Clear(LCD_COLOR_WHITE);
-	  drawLayer0();
-	  BSP_LCD_SelectLayer(1);
-	  /* Clear the foreground Layer */
-	  BSP_LCD_Clear(LCD_COLOR_WHITE);
-	  drawLayer1();
+    BSP_LCD_SelectLayer( uiLAYER_PASSWORDS );
+    /* Clear the foreground Layer */
+    BSP_LCD_Clear( LCD_COLOR_WHITE );
+    prvDrawPasswordLayer();
 
-	  BSP_LCD_SetLayerVisible(1, DISABLE);
-	  BSP_LCD_SetLayerVisible(1, ENABLE);
+    BSP_LCD_SetLayerVisible( uiLAYER_PASSWORDS, ENABLE );
 
-	  BSP_TS_Init(480, 272);
+    ( void ) BSP_TS_Init( uiSCREEN_WIDTH, uiSCREEN_HEIGHT );
 }
+/*-----------------------------------------------------------*/
 
-
-void resetNewUserScreen(void)
+static void prvResetNewUserScreen( void )
 {
-    BSP_LCD_SelectLayer(0);
-    BSP_LCD_Clear(LCD_COLOR_WHITE);
+    BSP_LCD_SelectLayer( uiLAYER_NEW_USER );
+    BSP_LCD_Clear( LCD_COLOR_WHITE );
 
-    memset(newUserFields, 0, sizeof(newUserFields));   // maakt strings leeg
-    activeField = 0;
-    kbPage = 0;
+    memset( cNewUserFields, 0, sizeof( cNewUserFields ) );   // maakt strings leeg
+    ucActiveField = uiFIELD_SITE;
+    ucKeyboardPage = uiPAGE_LOWER;
 
-
-    drawLayer0();
+    prvDrawNewUserLayer();
 }
-
-
-
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * touch control
 **************************************************************************************************************/
-
-
-
-uint8_t insideCheck(uint16_t tx, uint16_t ty, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+static uint8_t prvInsideCheck( uint16_t usTouchX, uint16_t usTouchY, uint16_t usX, uint16_t usY, uint16_t usWidth, uint16_t usHeight )
 {
-    uint16_t left   = x;
-    uint16_t right  = x + w;
-    uint16_t top    = y;
-    uint16_t bottom = y + h;
+uint8_t ucInside = 0U;
 
-    uint8_t insideHorizontal = (tx >= left) && (tx < right);
-    uint8_t insideVertical   = (ty >= top)  && (ty < bottom);
-
-    return insideHorizontal && insideVertical;
-}
-
-
-
-
-void uiTouchCheck(void)
-{
-    TS_StateTypeDef ts;
-    BSP_TS_GetState(&ts);
-
-    uint8_t touched = ts.touchDetected > 0;
-    if(touched && !wasTouched)
+    if( ( usTouchX >= usX ) && ( usTouchX < ( usX + usWidth ) ) &&
+        ( usTouchY >= usY ) && ( usTouchY < ( usY + usHeight ) ) )
     {
-    	//coordinaten van touch op scherm
-        uint16_t tx = ts.touchX[0];
-        uint16_t ty = ts.touchY[0];
+        ucInside = 1U;
+    }
 
-        if(screen == PASSWORD_LIST_SCREEN)
+    return ucInside;
+}
+/*-----------------------------------------------------------*/
+
+void vUiTouchCheck( void )
+{
+static uint8_t ucWasTouched = 0U;
+static Screen_t eScreen = ePasswordListScreen;
+TS_StateTypeDef xTouchState = { 0 };
+uint8_t ucTouched = 0U;
+uint16_t usTouchX;
+uint16_t usTouchY;
+uint16_t usRow;
+
+    ( void ) BSP_TS_GetState( &xTouchState );
+
+    if( xTouchState.touchDetected > 0U )
+    {
+        ucTouched = 1U;
+    }
+
+    if( ( ucTouched != 0U ) && ( ucWasTouched == 0U ) )
+    {
+        //coordinaten van touch op scherm
+        usTouchX = xTouchState.touchX[ 0 ];
+        usTouchY = xTouchState.touchY[ 0 ];
+
+        if( eScreen == ePasswordListScreen )
         {
-        	if(insideCheck(tx, ty, SCREEN_END_BTN, 0, BTN_W, BTN_H))//new button
-        	{
-                screen = NEW_USER_SCREEN;
-                BSP_LCD_SetLayerVisible(1, DISABLE);
-        	}
-        	else if (insideCheck(tx, ty, 182, SCREEN_FOOTER, BTN_W, BTN_H))   // reset button
-        	{
-        		eraseFlash();
-        		cPagePasswordList = 0;
-        		drawPasswordList();
-    		}
-    		else if(insideCheck(tx, ty, SCREEN_END_BTN, SCREEN_FOOTER, BTN_W, BTN_H)) //next button
-    		{
-    			if ((cPagePasswordList + 1) * 6 < accCount)
-    			{
-    			    cPagePasswordList++;
-    			    drawPasswordList();
-    			}
-    		}
-        	else if(insideCheck(tx, ty, 0, SCREEN_FOOTER, BTN_W, BTN_H)) //prev button
-        	{
-        		if(cPagePasswordList > 0)
-        		{
-        			cPagePasswordList--;
-        			drawPasswordList();
-        		}
-        	}
-        	else
-        	{
-        	    for (uint8_t i = 0; i < 6; i++)
-        	    {
-        	        if (insideCheck(tx, ty, 0, 34 + i * 34, SCREEN_W, 33))
-        	        {
-        	            typeAccount(cPagePasswordList * 6 + i);
-        	            break;
-        	        }
-        	    }
-        	}
+            if( prvInsideCheck( usTouchX, usTouchY, uiRIGHT_BUTTON_X, 0U, uiBUTTON_WIDTH, uiBUTTON_HEIGHT ) != 0U )   //new button
+            {
+                eScreen = eNewUserScreen;
+                BSP_LCD_SetLayerVisible( uiLAYER_PASSWORDS, DISABLE );
+            }
+            else if( prvInsideCheck( usTouchX, usTouchY, uiRESET_BUTTON_X, uiFOOTER_Y, uiBUTTON_WIDTH, uiBUTTON_HEIGHT ) != 0U )   // reset button
+            {
+                ( void ) xMainEraseFlash();
+                usPasswordPage = 0U;
+                prvDrawPasswordList();
+            }
+            else if( prvInsideCheck( usTouchX, usTouchY, uiRIGHT_BUTTON_X, uiFOOTER_Y, uiBUTTON_WIDTH, uiBUTTON_HEIGHT ) != 0U )   //next button
+            {
+                if( ( ( usPasswordPage + 1U ) * uiROWS_PER_PAGE ) < ulMainAccountCount )
+                {
+                    usPasswordPage++;
+                    prvDrawPasswordList();
+                }
+            }
+            else if( prvInsideCheck( usTouchX, usTouchY, 0U, uiFOOTER_Y, uiBUTTON_WIDTH, uiBUTTON_HEIGHT ) != 0U )   //prev button
+            {
+                if( usPasswordPage > 0U )
+                {
+                    usPasswordPage--;
+                    prvDrawPasswordList();
+                }
+            }
+            else
+            {
+                for( usRow = 0U; usRow < uiROWS_PER_PAGE; usRow++ )
+                {
+                    if( prvInsideCheck( usTouchX, usTouchY, 0U, uiROW_FIRST_Y + ( usRow * uiROW_PITCH ), uiSCREEN_WIDTH, uiROW_HEIGHT ) != 0U )
+                    {
+                        vMainTypeAccount( ( usPasswordPage * uiROWS_PER_PAGE ) + usRow );
+                    }
+                }
+            }
         }
-
-
-
-
-
-    else if (screen == NEW_USER_SCREEN)
+        else
         {
-        	if(insideCheck(tx, ty, 0, 0, BTN_W, BTN_H)) //cancel button
-        	{
-    			resetNewUserScreen();
-                screen = PASSWORD_LIST_SCREEN;
-                BSP_LCD_SetLayerVisible(1, ENABLE);
-        	}
-        	else if (insideCheck(tx, ty, SCREEN_END_BTN, 0, BTN_W, BTN_H))//confirm button
-        	{
-        		if(fieldCheck())
-        		{
-        			saveAccount(newUserFields[0],newUserFields[1], newUserFields[2]);
-        			resetNewUserScreen();
-        			drawPasswordList();
-        			screen = PASSWORD_LIST_SCREEN;
-        			BSP_LCD_SetLayerVisible(1, ENABLE);
-        		}
-        	}
-
-        	else if (insideCheck(tx, ty, BTN_W, 33, SCREEN_W - BTN_W, BTN_H))  // website invul veld
-        	{
-        	    activeField = 0;
-        	}
-        	else if (insideCheck(tx, ty, BTN_W, 66, SCREEN_W - BTN_W, BTN_H))  // username invul veld
-        	{
-        	    activeField = 1;
-        	}
-        	else if (insideCheck(tx, ty, BTN_W, 99, SCREEN_W - BTN_W, BTN_H))  // password invul veld
-        	{
-        	    activeField = 2;
-        	}
-        	else if (ty >= KB_Y)
-        	{
-        	    handleKey(getKey(tx, ty));
-        	}
+            if( prvInsideCheck( usTouchX, usTouchY, 0U, 0U, uiBUTTON_WIDTH, uiBUTTON_HEIGHT ) != 0U )   //cancel button
+            {
+                prvResetNewUserScreen();
+                eScreen = ePasswordListScreen;
+                BSP_LCD_SetLayerVisible( uiLAYER_PASSWORDS, ENABLE );
+            }
+            else if( prvInsideCheck( usTouchX, usTouchY, uiRIGHT_BUTTON_X, 0U, uiBUTTON_WIDTH, uiBUTTON_HEIGHT ) != 0U )   //confirm button
+            {
+                if( prvFieldCheck() != 0U )
+                {
+                    vMainSaveAccount( cNewUserFields[ uiFIELD_SITE ], cNewUserFields[ uiFIELD_EMAIL ], cNewUserFields[ uiFIELD_PASSWORD ] );
+                    prvResetNewUserScreen();
+                    prvDrawPasswordList();
+                    eScreen = ePasswordListScreen;
+                    BSP_LCD_SetLayerVisible( uiLAYER_PASSWORDS, ENABLE );
+                }
+            }
+            else if( prvInsideCheck( usTouchX, usTouchY, uiBUTTON_WIDTH, uiFIELD_Y( uiFIELD_SITE ), uiFIELD_WIDTH, uiBUTTON_HEIGHT ) != 0U )   // website invul veld
+            {
+                ucActiveField = uiFIELD_SITE;
+            }
+            else if( prvInsideCheck( usTouchX, usTouchY, uiBUTTON_WIDTH, uiFIELD_Y( uiFIELD_EMAIL ), uiFIELD_WIDTH, uiBUTTON_HEIGHT ) != 0U )   // username invul veld
+            {
+                ucActiveField = uiFIELD_EMAIL;
+            }
+            else if( prvInsideCheck( usTouchX, usTouchY, uiBUTTON_WIDTH, uiFIELD_Y( uiFIELD_PASSWORD ), uiFIELD_WIDTH, uiBUTTON_HEIGHT ) != 0U )   // password invul veld
+            {
+                ucActiveField = uiFIELD_PASSWORD;
+            }
+            else if( usTouchY >= uiKEYBOARD_Y )
+            {
+                prvHandleKey( prvGetKey( usTouchX, usTouchY ) );
+            }
+            else
+            {
+                /* niets */
+            }
         }
     }
-    wasTouched = touched;
+
+    ucWasTouched = ucTouched;
 }
-
-
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * keyboard handeling
 **************************************************************************************************************/
-
-
-
-char getKey(uint16_t tx, uint16_t ty)
+static char prvGetKey( uint16_t usTouchX, uint16_t usTouchY )
 {
-    return keys[kbPage]//welk keyboard
-				[(ty - KB_Y) / KEY_H] //row
-				 [tx / KEY_W]; //column
+char cKey = '\0';
+uint16_t usRow;
+uint16_t usColumn;
+
+    usRow = ( usTouchY - uiKEYBOARD_Y ) / uiKEY_HEIGHT;   //row
+    usColumn = usTouchX / uiKEY_WIDTH;   //column
+
+    if( ( usRow < uiKEYBOARD_ROWS ) && ( usColumn < uiKEYBOARD_COLUMNS ) )
+    {
+        cKey = pcKeys[ ucKeyboardPage ][ usRow ][ usColumn ];   //welk keyboard
+    }
+
+    return cKey;
 }
+/*-----------------------------------------------------------*/
 
-
-void handleKey(char key)
+static void prvHandleKey( char cKey )
 {
-    BSP_LCD_SelectLayer(0);              // the keyboard screen
+char *pcText;
+size_t uxLength;
+
+    BSP_LCD_SelectLayer( uiLAYER_NEW_USER );   // the keyboard screen
 
     /*speciale keys
-     * \1 switch tussen upper en lowercase
-     * \2 switch tussen lowercase en symbols
+     * \x01 switch tussen upper en lowercase
+     * \x02 switch tussen lowercase en symbols
      * \t next gaat naar volgende tekstveld (wrapt rond)
      * */
-    if (key == '\1') { kbPage = (kbPage == 1) ? 0 : 1; drawKeyboard(); return; }
-    if (key == '\2') { kbPage = (kbPage == 2) ? 0 : 2; drawKeyboard(); return; }
-    if (key == '\t')        { activeField = (activeField + 1) % 3;    return; }
-
-    char *text = newUserFields[activeField];
-    size_t len = strlen(text);
-
-    if (key == '\b') //backslash
+    switch( cKey )
     {
-        if (len > 0) text[len - 1] = '\0'; //laatste char verwijderen
-    }
-    else if (len < FIELD_SIZE - 1)
-    {
-        text[len] = key;
-        text[len + 1] = '\0';
-    }
+        case uiKEY_SHIFT:
+            ucKeyboardPage = ( ucKeyboardPage == uiPAGE_UPPER ) ? uiPAGE_LOWER : uiPAGE_UPPER;
+            prvDrawKeyboard();
+            break;
 
+        case uiKEY_SYMBOLS:
+            ucKeyboardPage = ( ucKeyboardPage == uiPAGE_SYMBOLS ) ? uiPAGE_LOWER : uiPAGE_SYMBOLS;
+            prvDrawKeyboard();
+            break;
+
+        case uiKEY_NEXT:
+            ucActiveField = ( ucActiveField + 1U ) % uiFIELD_COUNT;
+            break;
+
+        case uiKEY_DELETE:   //backslash
+            pcText = cNewUserFields[ ucActiveField ];
+            uxLength = strlen( pcText );
+
+            if( uxLength > 0U )
+            {
+                pcText[ uxLength - 1U ] = '\0';   //laatste char verwijderen
+            }
+            break;
+
+        default:
+            pcText = cNewUserFields[ ucActiveField ];
+            uxLength = strlen( pcText );
+
+            if( uxLength < ( mainINPUT_SIZE - 1U ) )
+            {
+                pcText[ uxLength ] = cKey;
+                pcText[ uxLength + 1U ] = '\0';
+            }
+            break;
+    }
 
     // redraw the field
-    uint16_t y = 33 + activeField * 33; //y - waarde bepalen van field
-    BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
-    BSP_LCD_FillRect(BTN_W, y, SCREEN_W - BTN_W, BTN_H);
-    drawEmptyButton(BTN_W, y, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, text);
+    prvDrawEmptyButton( uiBUTTON_WIDTH, uiFIELD_Y( ucActiveField ), uiFIELD_WIDTH, uiBUTTON_HEIGHT, cNewUserFields[ ucActiveField ] );   //y - waarde bepalen van field
 }
-
-
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * PASSWORD List
 **************************************************************************************************************/
-
-void drawPasswordList(void)
+static void prvDrawPasswordList( void )
 {
-	BSP_LCD_SelectLayer(1);
-	for(uint16_t i = 0; i < 6; i++)
-	{
-		uint16_t index = cPagePasswordList * 6;
-		char *accDetails = getAccountName(index + i);
-		if(accDetails)
-		{
-	        drawEmptyButton(0, 34 + i * 34, SCREEN_W, 33, LCD_COLOR_BLACK, accDetails);
-		}
-		else
-		{
-	        drawEmptyButton(0, 34 + i * 34, SCREEN_W, 33, LCD_COLOR_BLACK, "");
-		}
-	}
+uint16_t usRow;
+uint16_t usY;
+const char *pcName;
+
+    BSP_LCD_SelectLayer( uiLAYER_PASSWORDS );
+
+    for( usRow = 0U; usRow < uiROWS_PER_PAGE; usRow++ )
+    {
+        usY = uiROW_FIRST_Y + ( usRow * uiROW_PITCH );
+        pcName = pcMainGetAccountName( ( usPasswordPage * uiROWS_PER_PAGE ) + usRow );
+
+        if( pcName == NULL )
+        {
+            pcName = "";
+        }
+
+        prvDrawEmptyButton( 0U, usY, uiSCREEN_WIDTH, uiROW_HEIGHT, pcName );
+    }
 }
-
-
-
-
-
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * DRAWING FUNCTIONS
 **************************************************************************************************************/
-
-void drawLayer0(void)
+static void prvDrawNewUserLayer( void )
 {
+    prvDrawButton( 0U, 0U, uiSCREEN_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_LIGHTBLUE, " " );
+    prvDrawButton( 0U, 0U, uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "cancel" );
+    prvDrawButton( uiRIGHT_BUTTON_X, 0U, uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "confirm" );
 
-	  BSP_LCD_SetBackColor(LCD_COLOR_WHITE);
-	  BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
+    prvDrawButton( 0U, uiFIELD_Y( uiFIELD_SITE ), uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "website" );
+    prvDrawButton( 0U, uiFIELD_Y( uiFIELD_EMAIL ), uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "username" );
+    prvDrawButton( 0U, uiFIELD_Y( uiFIELD_PASSWORD ), uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "password" );
 
-	  drawButton(0,0,SCREEN_W,BTN_H,LCD_COLOR_LIGHTBLUE , " ");
-	  drawButton(0,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE , "cancel");
-	  drawButton(SCREEN_END_BTN,0,BTN_W,BTN_H,LCD_COLOR_DARKBLUE,"confirm");
+    prvDrawEmptyButton( uiBUTTON_WIDTH, uiFIELD_Y( uiFIELD_SITE ), uiFIELD_WIDTH, uiBUTTON_HEIGHT, "" );
+    prvDrawEmptyButton( uiBUTTON_WIDTH, uiFIELD_Y( uiFIELD_EMAIL ), uiFIELD_WIDTH, uiBUTTON_HEIGHT, "" );
+    prvDrawEmptyButton( uiBUTTON_WIDTH, uiFIELD_Y( uiFIELD_PASSWORD ), uiFIELD_WIDTH, uiBUTTON_HEIGHT, "" );
 
-
-	  drawButton(0, 33, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "website");
-	  drawButton(0, 66, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "username");
-	  drawButton(0, 99, BTN_W,BTN_H, LCD_COLOR_DARKBLUE, "password");
-
-	  drawEmptyButton(BTN_W, 33, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, "");
-	  drawEmptyButton(BTN_W, 66, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, "");
-	  drawEmptyButton(BTN_W, 99, SCREEN_W - BTN_W, BTN_H, LCD_COLOR_BLACK, "");
-
-	  drawKeyboard();
+    prvDrawKeyboard();
 }
-void drawLayer1(void)
+/*-----------------------------------------------------------*/
+
+static void prvDrawPasswordLayer( void )
 {
     // header
-    drawButton(0,   0, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
-    drawButton(0,   0, BTN_W,    BTN_H, LCD_COLOR_LIGHTBLUE, "passwords");
-    drawButton(SCREEN_END_BTN, 0, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "new");
+    prvDrawButton( 0U, 0U, uiSCREEN_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_LIGHTBLUE, " " );
+    prvDrawButton( 0U, 0U, uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_LIGHTBLUE, "passwords" );
+    prvDrawButton( uiRIGHT_BUTTON_X, 0U, uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "new" );
 
-    drawPasswordList();
+    prvDrawPasswordList();
 
     // bottom bar
-    drawButton(0,   SCREEN_FOOTER, SCREEN_W, BTN_H, LCD_COLOR_LIGHTBLUE, " ");
-    drawButton(0,   SCREEN_FOOTER, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "prev");
-    drawButton(182, SCREEN_FOOTER, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "reset");
-    drawButton(SCREEN_END_BTN, SCREEN_FOOTER, BTN_W,    BTN_H, LCD_COLOR_DARKBLUE,  "next");
+    prvDrawButton( 0U, uiFOOTER_Y, uiSCREEN_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_LIGHTBLUE, " " );
+    prvDrawButton( 0U, uiFOOTER_Y, uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "prev" );
+    prvDrawButton( uiRESET_BUTTON_X, uiFOOTER_Y, uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "reset" );
+    prvDrawButton( uiRIGHT_BUTTON_X, uiFOOTER_Y, uiBUTTON_WIDTH, uiBUTTON_HEIGHT, LCD_COLOR_DARKBLUE, "next" );
 }
+/*-----------------------------------------------------------*/
 
-void drawButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t backgroundColor, char *label)
+static void prvDrawButton( uint16_t usX, uint16_t usY, uint16_t usWidth, uint16_t usHeight, uint32_t ulBackColor, const char *pcLabel )
 {
-    BSP_LCD_SetTextColor(backgroundColor);
-    BSP_LCD_FillRect(x, y, buttonW, buttonH);
+uint16_t usTextX;
+uint16_t usTextY;
 
+    BSP_LCD_SetTextColor( ulBackColor );
+    BSP_LCD_FillRect( usX, usY, usWidth, usHeight );
+
+    BSP_LCD_SetFont( &Font16 );
     // centre the text in the button
-    uint32_t textX = x + (buttonW - strlen(label) * Font16.Width) / 2;
-    uint32_t textY = y + (buttonH - Font16.Height) / 2;
+    usTextX = usX + ( ( usWidth - ( strlen( pcLabel ) * Font16.Width ) ) / uiHALF );
+    usTextY = usY + ( ( usHeight - Font16.Height ) / uiHALF );
 
-    BSP_LCD_SetFont(&Font16);
-    BSP_LCD_SetBackColor(backgroundColor);
-    BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
-    BSP_LCD_DisplayStringAt(textX, textY, (uint8_t *)label, LEFT_MODE);
+    BSP_LCD_SetBackColor( ulBackColor );
+    BSP_LCD_SetTextColor( LCD_COLOR_WHITE );
+    BSP_LCD_DisplayStringAt( usTextX, usTextY, ( uint8_t * ) pcLabel, LEFT_MODE );
 }
+/*-----------------------------------------------------------*/
 
-
-void drawEmptyButton(uint16_t x, uint16_t y, uint16_t buttonW, uint16_t buttonH, uint32_t borderColor, char *label)
+static void prvDrawEmptyButton( uint16_t usX, uint16_t usY, uint16_t usWidth, uint16_t usHeight, const char *pcText )
 {
+uint16_t usTextY;
+
     // clear the old content
-    BSP_LCD_SetTextColor(LCD_COLOR_WHITE);
-    BSP_LCD_FillRect(x, y, buttonW - 1, buttonH - 1);
+    BSP_LCD_SetTextColor( LCD_COLOR_WHITE );
+    BSP_LCD_FillRect( usX, usY, usWidth - uiBORDER, usHeight - uiBORDER );
 
     // outline
-    BSP_LCD_SetTextColor(borderColor);
-    BSP_LCD_DrawRect(x, y, buttonW - 1, buttonH - 1);
+    BSP_LCD_SetTextColor( LCD_COLOR_BLACK );
+    BSP_LCD_DrawRect( usX, usY, usWidth - uiBORDER, usHeight - uiBORDER );
 
     // typed text, left aligned
-    uint32_t textY = y + (buttonH - Font16.Height) / 2;
-
-    BSP_LCD_SetFont(&Font16);
-    BSP_LCD_SetBackColor(LCD_COLOR_WHITE);
-    BSP_LCD_SetTextColor(LCD_COLOR_BLACK);
-    BSP_LCD_DisplayStringAt(x + 6, textY, (uint8_t *)label, LEFT_MODE);
+    BSP_LCD_SetFont( &Font16 );
+    usTextY = usY + ( ( usHeight - Font16.Height ) / uiHALF );
+    BSP_LCD_SetBackColor( LCD_COLOR_WHITE );
+    BSP_LCD_DisplayStringAt( usX + uiTEXT_MARGIN, usTextY, ( uint8_t * ) pcText, LEFT_MODE );
 }
+/*-----------------------------------------------------------*/
 
-
-void drawKeyboard(void)
+static void prvDrawKeyboard( void )
 {
-    for (int r = 0; r < 5; r++) {
-        for (int c = 0; c < 10; c++) {
-            char key = keys[kbPage][r][c];
-            char one[2] = { key, '\0' };
-            char *label = one;
+uint16_t usRow;
+uint16_t usColumn;
+char cSingleKey[ 2 ] = { '\0' };
+const char *pcLabel;
 
-            if (key == '\1') label = "Aa";
-            if (key == '\2') label = "#+=";
-            if (key == ' ')  label = "spc";
-            if (key == '\b') label = "Del";
-            if (key == '\t') label = "Next";
+    for( usRow = 0U; usRow < uiKEYBOARD_ROWS; usRow++ )
+    {
+        for( usColumn = 0U; usColumn < uiKEYBOARD_COLUMNS; usColumn++ )
+        {
+            cSingleKey[ 0 ] = pcKeys[ ucKeyboardPage ][ usRow ][ usColumn ];
 
-            drawButton(c * KEY_W, KB_Y + r * KEY_H, KEY_W - 1, KEY_H - 1, KEY_COLOR, label);
+            switch( cSingleKey[ 0 ] )
+            {
+                case uiKEY_SHIFT:
+                    pcLabel = "Aa";
+                    break;
+
+                case uiKEY_SYMBOLS:
+                    pcLabel = "#+=";
+                    break;
+
+                case ' ':
+                    pcLabel = "spc";
+                    break;
+
+                case uiKEY_DELETE:
+                    pcLabel = "Del";
+                    break;
+
+                case uiKEY_NEXT:
+                    pcLabel = "Next";
+                    break;
+
+                default:
+                    pcLabel = cSingleKey;
+                    break;
+            }
+
+            prvDrawButton( usColumn * uiKEY_WIDTH, uiKEYBOARD_Y + ( usRow * uiKEY_HEIGHT ),
+                           uiKEY_WIDTH - uiBORDER, uiKEY_HEIGHT - uiBORDER, uiKEY_COLOR, pcLabel );
         }
     }
 }
-
-
-
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * random
 **************************************************************************************************************/
-
-
-uint8_t fieldCheck(void)
+static uint8_t prvFieldCheck( void )
 {
-	for(uint8_t i = 0; i < 3; i++)
-	{
-		if(strlen(newUserFields[i]) == 0) return 0;
-	}
-	return 1;
-}
+uint8_t ucFilled = 1U;
+uint8_t ucField;
 
+    for( ucField = 0U; ucField < uiFIELD_COUNT; ucField++ )
+    {
+        if( cNewUserFields[ ucField ][ 0 ] == '\0' )
+        {
+            ucFilled = 0U;
+        }
+    }
+
+    return ucFilled;
+}
+/*-----------------------------------------------------------*/

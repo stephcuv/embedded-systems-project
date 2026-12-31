@@ -22,39 +22,48 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <string.h>
+#include "aes.h"
+
 #include "usbd_hid_keyboard.h"
 #include "keyboard_lut.h"
 #include "UI.h"
-#include <string.h>
-#include "aes.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
-
+//hier geplaatst ipv PTD doordat gebruik maakt van FLASH_INPUT_SIZE
+typedef struct
+{
+    char cSite[ mainINPUT_SIZE ];
+    char cEmail[ mainINPUT_SIZE ];
+    char cPassword[ mainINPUT_SIZE ];
+    uint8_t ucIv[ AES_BLOCKLEN ];
+} Account_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define mainFLASH_ADDRESS       ( 0x080C0000UL )
+#define mainFLASH_SECTOR_SIZE   ( 0x00040000UL )
+#define mainFLASH_SECTOR        ( FLASH_SECTOR_7 )
+#define mainFLASH_VOLTAGE       ( FLASH_VOLTAGE_RANGE_3 )
+#define mainERASED_BYTE         ( 0xFFU )
+#define mainBYTES_PER_WORD      ( sizeof( uint32_t ) )
+#define mainWORDS_PER_ACCOUNT   ( sizeof( Account_t ) / mainBYTES_PER_WORD )
+#define mainMAX_ACCOUNTS        ( mainFLASH_SECTOR_SIZE / sizeof( Account_t ) )
 
-#define FLASH_BASE_ADRESS 0x080C0000
-#define FLASH_INPUT_SIZE 32U
-#define FLASH_SECTOR_ID   FLASH_SECTOR_7
-#define FLASH_VOLTAGE_RNG FLASH_VOLTAGE_RANGE_3
+#define mainHID_REPORT_SIZE     ( 8U )
+#define mainHID_MODIFIER_BYTE   ( 0U )
+#define mainHID_KEYCODE_BYTE    ( 2U )
+#define mainHID_NO_MODIFIER     ( 0U )
+#define mainHID_KEY_ENTER       ( 0x28U )
+#define mainHID_KEY_TAB         ( 0x2BU )
+#define mainHID_KEY_SPACE       ( 0x2CU )
+#define mainKEY_DELAY_MS        ( 20U )
+#define mainASCII_MASK          ( 0x7FU )
 
-//hier geplaatst ipv PTD doordat gebruik maakt van FLASH_INPUT_SIZE
-typedef struct
-{
-    char accountDetails[FLASH_INPUT_SIZE];
-    char email[FLASH_INPUT_SIZE];
-    char password[FLASH_INPUT_SIZE];
-    uint8_t iv[16];
-} Data;
-
-const uint8_t key[16] = { 0x12,0x8A,0x3F,0xC1,0x57,0x09,0xE4,0x6B,
-                                0xD2,0x71,0x0C,0x95,0xAE,0x48,0xF3,0x2D };
-
+#define mainLOOP_DELAY_MS       ( 20U )
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -76,7 +85,7 @@ SDRAM_HandleTypeDef hsdram1;
 
 /* USER CODE BEGIN PV */
 extern USBD_HandleTypeDef hUsbDeviceFS;
-uint32_t accCount = 0;
+uint32_t ulMainAccountCount = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -89,20 +98,27 @@ static void MX_FMC_Init(void);
 static void MX_USART1_UART_Init(void);
 static void MX_RNG_Init(void);
 /* USER CODE BEGIN PFP */
-HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet,uint32_t *ofset, uint8_t sector_written);
-Data readFlash_searchUser(uint32_t index);
-uint32_t accAmount(void);
+//encryptie
+static void prvCryptAccount( Account_t *pxAccount );   // encrypts of decrypts
 
-void cryptPassword(Data *acc);         // encrypts of decrypts
-void pressKey(uint8_t modifier, uint8_t keycode);
-void typeString(const char *text);
+//hid keyboard
+static void prvPressKey( uint8_t ucModifier, uint8_t ucKeycode );
+static void prvTypeString( const char *pcText );
 
+//mem functions
+static HAL_StatusTypeDef prvWriteAccount( const Account_t *pxAccount );
+static Account_t prvReadAccount( uint32_t ulIndex );
+static const Account_t *prvGetStoredAccount( uint32_t ulIndex );
+static uint32_t prvCountAccounts( void );
 
+//testing & verificatie
+static void prvTypeAllAccounts( void );
+static void prvTestAccs(uint32_t ulMainAccountCount); //voegt 3 accounts aan voor om testing simpeler te maken
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+/*-----------------------------------------------------------*/
 /* USER CODE END 0 */
 
 /**
@@ -145,12 +161,10 @@ int main(void)
   MX_RNG_Init();
   /* USER CODE BEGIN 2 */
   //runned maar 1 keer (void setup)
-  GPIO_PinState previous = GPIO_PIN_RESET;
-//zie embedded project file.txt
-
-accCount =  accAmount();
-lcdInitialize();
-
+  //zie embedded project file.txt
+  ulMainAccountCount = prvCountAccounts();
+  prvTestAccs(ulMainAccountCount);
+  vUiInitialize();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -160,29 +174,8 @@ while (1)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-  uiTouchCheck();
-
-  GPIO_PinState now = HAL_GPIO_ReadPin(usr_button_GPIO_Port, usr_button_Pin);
-  HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, now);
-
-  if (now == GPIO_PIN_SET && previous == GPIO_PIN_RESET)
-  {
-      // TEST: type every saved account
-      for (uint32_t i = 0; i < accCount; i++)
-      {
-          Data acc = readFlash_searchUser(i);      // reads and decrypts
-
-          typeString(acc.accountDetails);
-          pressKey(0, 0x2B);                       // Tab
-          typeString(acc.email);
-          pressKey(0, 0x2B);                       // Tab
-          typeString(acc.password);
-          pressKey(0, 0x28);                       // Enter
-      }
-  }
-
-  previous = now;
-  HAL_Delay(20);
+    vUiTouchCheck();
+    HAL_Delay( mainLOOP_DELAY_MS );
 }
   /* USER CODE END 3 */
 }
@@ -555,173 +548,257 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * encryption
 **************************************************************************************************************/
-void cryptPassword(Data *acc)          // encrypts OR decrypts
+static void prvCryptAccount( Account_t *pxAccount )          // encrypts OR decrypts
 {
-    struct AES_ctx ctx;
-    AES_init_ctx_iv(&ctx, key, acc->iv);
-    AES_CTR_xcrypt_buffer(&ctx, (uint8_t *)acc->email,    sizeof(acc->email));
-    AES_CTR_xcrypt_buffer(&ctx, (uint8_t *)acc->password, sizeof(acc->password));
+static const uint8_t ucKey[ AES_KEYLEN ] =
+{
+    0x12U, 0x8AU, 0x3FU, 0xC1U, 0x57U, 0x09U, 0xE4U, 0x6BU,
+    0xD2U, 0x71U, 0x0CU, 0x95U, 0xAEU, 0x48U, 0xF3U, 0x2DU
+};
+struct AES_ctx xContext;
+
+    AES_init_ctx_iv( &xContext, ucKey, pxAccount->ucIv );
+    AES_CTR_xcrypt_buffer( &xContext, ( uint8_t * ) pxAccount->cEmail, sizeof( pxAccount->cEmail ) );
+    AES_CTR_xcrypt_buffer( &xContext, ( uint8_t * ) pxAccount->cPassword, sizeof( pxAccount->cPassword ) );
 }
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * HID keyboard functions
 **************************************************************************************************************/
-void typeAccount(uint32_t index)
+static void prvPressKey( uint8_t ucModifier, uint8_t ucKeycode )
 {
-    if (index >= accCount) return;              // empty row
+uint8_t ucReport[ mainHID_REPORT_SIZE ] = { 0U };
 
-    Data acc = readFlash_searchUser(index);     // reads and decrypts
+    ucReport[ mainHID_MODIFIER_BYTE ] = ucModifier;
+    ucReport[ mainHID_KEYCODE_BYTE ] = ucKeycode;
+    ( void ) USBD_HID_KBD_SendReport( &hUsbDeviceFS, ucReport, mainHID_REPORT_SIZE );   // press
+    HAL_Delay( mainKEY_DELAY_MS );
 
-    typeString(acc.email);                      // your "username" field
-    pressKey(0, 0x2B);                          // Tab
-    typeString(acc.password);
-    pressKey(0, 0x28);                          // Enter
-
-    memset(&acc, 0, sizeof(acc));               // wipe the plain text from RAM
+    memset( ucReport, 0, sizeof( ucReport ) );
+    ( void ) USBD_HID_KBD_SendReport( &hUsbDeviceFS, ucReport, mainHID_REPORT_SIZE );   // release
+    HAL_Delay( mainKEY_DELAY_MS );
 }
+/*-----------------------------------------------------------*/
 
-
-void pressKey(uint8_t modifier, uint8_t keycode)
+static void prvTypeString( const char *pcText )
 {
-    uint8_t report[8] = {0};
+uint32_t ulIndex;
+AsciiHidKey_t xKey;
 
-    report[0] = modifier;
-    report[2] = keycode;
-    USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // press
-    HAL_Delay(20);
-
-    report[0] = 0;
-    report[2] = 0;
-    USBD_HID_KBD_SendReport(&hUsbDeviceFS, report, 8);   // release
-    HAL_Delay(20);
-}
-
-void typeString(const char *text)
-{
-    for (uint32_t y = 0; y < FLASH_INPUT_SIZE && text[y] != '\0'; y++)
+    for( ulIndex = 0U; ( ulIndex < mainINPUT_SIZE ) && ( pcText[ ulIndex ] != '\0' ); ulIndex++ )
     {
-        AsciiHidKey key = LUT[(uint8_t)text[y] & 0x7F];
-        pressKey(key.modifier, key.keycode);
-        if (key.dead_key) pressKey(0, 0x2C);             // space after ` or ~
+        xKey = xLutKeys[ ( uint8_t ) pcText[ ulIndex ] & mainASCII_MASK ];
+        prvPressKey( xKey.ucModifier, xKey.ucKeycode );
+
+        if( xKey.ucDeadKey != 0U )
+        {
+            prvPressKey( mainHID_NO_MODIFIER, mainHID_KEY_SPACE );   // space after ` or ~
+        }
     }
 }
+/*-----------------------------------------------------------*/
 
+void vMainTypeAccount( uint32_t ulIndex )
+{
+Account_t xAccount;
+
+    if( ulIndex < ulMainAccountCount )   // empty row
+    {
+        xAccount = prvReadAccount( ulIndex );   // reads and decrypts
+
+        prvTypeString( xAccount.cEmail );   // your "username" field
+        prvPressKey( mainHID_NO_MODIFIER, mainHID_KEY_TAB );   // Tab
+        prvTypeString( xAccount.cPassword );
+        prvPressKey( mainHID_NO_MODIFIER, mainHID_KEY_ENTER );   // Enter
+
+        memset( &xAccount, 0, sizeof( xAccount ) );   // wipe the plain text from RAM
+    }
+}
+/*-----------------------------------------------------------*/
 
 /*************************************************************************************************************
  * SAVE function
 **************************************************************************************************************/
-
-void saveAccount(const char *site, const char *email, const char *password)
+void vMainSaveAccount( const char *pcSite, const char *pcEmail, const char *pcPassword )
 {
-    Data acc = {0};
-    if (accCount >= 2340 || site[0] == '\0') return;    // return without a value
+Account_t xAccount = { 0 };
 
-    strncpy(acc.accountDetails, site, FLASH_INPUT_SIZE - 1);
-    strncpy(acc.email, email, FLASH_INPUT_SIZE - 1);
-    strncpy(acc.password, password, FLASH_INPUT_SIZE - 1);
+    if( ( ulMainAccountCount < mainMAX_ACCOUNTS ) && ( pcSite[ 0 ] != '\0' ) )   // return without a value
+    {
+        strncpy( xAccount.cSite, pcSite, mainINPUT_SIZE - 1U );
+        strncpy( xAccount.cEmail, pcEmail, mainINPUT_SIZE - 1U );
+        strncpy( xAccount.cPassword, pcPassword, mainINPUT_SIZE - 1U );
 
-    writeToFlash_safeUser(&acc, &accCount, accCount > 0);
+        ( void ) prvWriteAccount( &xAccount );
+    }
 }
+/*-----------------------------------------------------------*/
+
 /*************************************************************************************************************
  * MEM functions
 **************************************************************************************************************/
-
-HAL_StatusTypeDef writeToFlash_safeUser(Data *completeDataSet, uint32_t *ofset, uint8_t sector_written)
+static HAL_StatusTypeDef prvWriteAccount( const Account_t *pxAccount )
 {
-    HAL_StatusTypeDef flashStatus = HAL_OK;
+HAL_StatusTypeDef xStatus = HAL_OK;
+Account_t xEncrypted = *pxAccount;
+uint32_t ulWords[ mainWORDS_PER_ACCOUNT ] = { 0U };
+uint32_t ulRandom = 0U;
+uint32_t ulAddress;
+uint32_t ulIndex;
 
     // encrypt a copy, with a new random IV
-    Data encrypted = *completeDataSet;
-    for (uint32_t i = 0; i < 4; i++)
+    for( ulIndex = 0U; ( ulIndex < ( AES_BLOCKLEN / mainBYTES_PER_WORD ) ) && ( xStatus == HAL_OK ); ulIndex++ )
     {
-        uint32_t r;
-        if (HAL_RNG_GenerateRandomNumber(&hrng, &r) != HAL_OK) return HAL_ERROR;
-        memcpy(&encrypted.iv[i * 4], &r, 4);
-    }
-    cryptPassword(&encrypted);
-
-    if (!sector_written)
-    {
-        flashStatus = eraseFlash();
-        if (flashStatus != HAL_OK) return flashStatus;
-        *ofset = 0;
+        xStatus = HAL_RNG_GenerateRandomNumber( &hrng, &ulRandom );
+        memcpy( &xEncrypted.ucIv[ ulIndex * mainBYTES_PER_WORD ], &ulRandom, mainBYTES_PER_WORD );
     }
 
-    HAL_FLASH_Unlock();
-    uint32_t cAdress = FLASH_BASE_ADRESS + (*ofset * sizeof(Data));
-    const uint32_t *words = (const uint32_t *)&encrypted;
-
-    for (uint32_t i = 0; i < sizeof(Data) / 4; i++)      // 112 / 4 = 28 words
+    if( ( xStatus == HAL_OK ) && ( ulMainAccountCount == 0U ) )
     {
-        flashStatus = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, cAdress + (i * 4), words[i]);
-        if (flashStatus != HAL_OK) break;
+        xStatus = xMainEraseFlash();
     }
-    if (flashStatus == HAL_OK) (*ofset)++;
 
-    HAL_FLASH_Lock();
-    return flashStatus;
+    if( xStatus == HAL_OK )
+    {
+        prvCryptAccount( &xEncrypted );
+        memcpy( ulWords, &xEncrypted, sizeof( xEncrypted ) );
+        ulAddress = mainFLASH_ADDRESS + ( ulMainAccountCount * sizeof( Account_t ) );
+
+        xStatus = HAL_FLASH_Unlock();
+
+        for( ulIndex = 0U; ( ulIndex < mainWORDS_PER_ACCOUNT ) && ( xStatus == HAL_OK ); ulIndex++ )   // 112 / 4 = 28 words
+        {
+            xStatus = HAL_FLASH_Program( FLASH_TYPEPROGRAM_WORD, ulAddress + ( ulIndex * mainBYTES_PER_WORD ), ulWords[ ulIndex ] );
+        }
+
+        ( void ) HAL_FLASH_Lock();
+
+        if( xStatus == HAL_OK )
+        {
+            ulMainAccountCount++;
+        }
+    }
+
+    return xStatus;
 }
+/*-----------------------------------------------------------*/
 
-
-Data readFlash_searchUser(uint32_t index)
+static const Account_t *prvGetStoredAccount( uint32_t ulIndex )
 {
-    Data cReadUser = {0};
-    uint32_t cAdress = FLASH_BASE_ADRESS + (index * sizeof(Data));
+    return ( const Account_t * ) ( mainFLASH_ADDRESS + ( ulIndex * sizeof( Account_t ) ) );   // look at the flash as a Data
+}
+/*-----------------------------------------------------------*/
 
-    const Data *stored = (const Data *)cAdress;   // look at the flash as a Data
+static Account_t prvReadAccount( uint32_t ulIndex )
+{
+Account_t xAccount = *prvGetStoredAccount( ulIndex );   // copy all 96 bytes to RAM
 
-    if ((uint8_t)stored->accountDetails[0] != 0xFF)        // 0xFF = leeg, geen data
+    prvCryptAccount( &xAccount );
+
+    return xAccount;
+}
+/*-----------------------------------------------------------*/
+
+HAL_StatusTypeDef xMainEraseFlash( void )
+{
+FLASH_EraseInitTypeDef xEraseInit = { 0 };
+uint32_t ulSectorError = 0U;
+HAL_StatusTypeDef xStatus;
+
+    xEraseInit.TypeErase = FLASH_TYPEERASE_SECTORS;
+    xEraseInit.Sector = mainFLASH_SECTOR;
+    xEraseInit.NbSectors = 1U;
+    xEraseInit.VoltageRange = mainFLASH_VOLTAGE;
+
+    xStatus = HAL_FLASH_Unlock();
+
+    if( xStatus == HAL_OK )
     {
-        cReadUser = *stored;                      // copy all 96 bytes to RAM
-        cryptPassword(&cReadUser);
+        __HAL_FLASH_CLEAR_FLAG( FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+                                FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_ERSERR );
+        xStatus = HAL_FLASHEx_Erase( &xEraseInit, &ulSectorError );
+        ( void ) HAL_FLASH_Lock();
     }
-    return cReadUser;
-}
 
-HAL_StatusTypeDef eraseFlash(void)
-{
-    FLASH_EraseInitTypeDef eraseInit = {0};
-    uint32_t sectorError = 0;
-
-    eraseInit.TypeErase    = FLASH_TYPEERASE_SECTORS;
-    eraseInit.Sector       = FLASH_SECTOR_ID;
-    eraseInit.NbSectors    = 1;
-    eraseInit.VoltageRange = FLASH_VOLTAGE_RNG;
-
-    HAL_FLASH_Unlock();
-    __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
-                           FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_ERSERR);
-    HAL_StatusTypeDef status = HAL_FLASHEx_Erase(&eraseInit, &sectorError);
-    HAL_FLASH_Lock();
-
-    if (status == HAL_OK) accCount = 0;
-    return status;
-}
-
-uint32_t accAmount(void)
-{
-	  //tellen hoeveel accounts er in mem zitten
-	  uint32_t count = 0;
-	  while (count < 2340 && readFlash_searchUser(count).accountDetails[0] != '\0')   // 2730 fit in 256K
-	  {
-	      count++;
-	  }
-	  return count;
-}
-
-const char *getAccountName(uint32_t index)
-{
-    if (index >= accCount)
+    if( xStatus == HAL_OK )
     {
-        return NULL;                     // no account here
+        ulMainAccountCount = 0U;
     }
-    const Data *stored = (const Data *)(FLASH_BASE_ADRESS + index * sizeof(Data));
-    return stored->accountDetails;
+
+    return xStatus;
 }
+/*-----------------------------------------------------------*/
+
+static uint32_t prvCountAccounts( void )
+{
+uint32_t ulCount = 0U;
+
+    //tellen hoeveel accounts er in mem zitten
+    while( ( ulCount < mainMAX_ACCOUNTS ) &&   // 2730 fit in 256K
+           ( ( uint8_t ) prvGetStoredAccount( ulCount )->cSite[ 0 ] != mainERASED_BYTE ) &&   // 0xFF = leeg, geen data
+           ( prvGetStoredAccount( ulCount )->cSite[ 0 ] != '\0' ) )
+    {
+        ulCount++;
+    }
+
+    return ulCount;
+}
+/*-----------------------------------------------------------*/
+
+const char *pcMainGetAccountName( uint32_t ulIndex )
+{
+const char *pcName = NULL;   // no account here
+
+    if( ulIndex < ulMainAccountCount )
+    {
+        pcName = prvGetStoredAccount( ulIndex )->cSite;
+    }
+
+    return pcName;
+}
+/*-----------------------------------------------------------*/
+
+
+
+/*************************************************************************************************************
+ * test en verification
+**************************************************************************************************************/
+static void prvTypeAllAccounts( void )
+{
+uint32_t ulIndex;
+Account_t xAccount;
+
+    for( ulIndex = 0U; ulIndex < ulMainAccountCount; ulIndex++ )
+    {
+        xAccount = prvReadAccount( ulIndex );
+
+        prvTypeString( xAccount.cSite );
+        prvPressKey( mainHID_NO_MODIFIER, mainHID_KEY_TAB );
+        vMainTypeAccount( ulIndex );
+    }
+
+    memset( &xAccount, 0, sizeof( xAccount ) );
+}
+
+static void prvTestAccs(uint32_t ulMainAccountCount) //voegt 3 accounts aan voor om testing simpeler te maken
+{
+	if(ulMainAccountCount == 0)
+	{
+        vMainSaveAccount( "github.com", "test.user@example.com", "Azerty123!" );
+        vMainSaveAccount( "google.com", "jan.peeters@example.com", "qwm-AZQWM_456?" );
+        vMainSaveAccount( "canvas.example.be", "student01", "P@ss#{[|]}789" );
+	}
+	else return;
+	return;
+}
+
+/*-----------------------------------------------------------*/
 /* USER CODE END 4 */
 
 /**

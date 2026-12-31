@@ -53,11 +53,11 @@ extern "C" {
 void Error_Handler(void);
 
 /* USER CODE BEGIN EFP */
-extern uint32_t accCount;
-const char *getAccountName(uint32_t index);
-void saveAccount(const char *site, const char *email, const char *password);
-HAL_StatusTypeDef eraseFlash(void);
-void typeAccount(uint32_t index);
+extern uint32_t ulMainAccountCount;
+const char *pcMainGetAccountName( uint32_t ulIndex );
+void vMainSaveAccount( const char *pcSite, const char *pcEmail, const char *pcPassword );
+HAL_StatusTypeDef xMainEraseFlash( void );
+void vMainTypeAccount( uint32_t ulIndex );
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
@@ -69,7 +69,8 @@ void typeAccount(uint32_t index);
 #define usr_button_GPIO_Port GPIOI
 
 /* USER CODE BEGIN Private defines */
-
+/* Size of site, email and password, including the terminating zero */
+#define mainINPUT_SIZE   ( 32U )
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus
